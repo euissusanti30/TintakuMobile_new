@@ -1,3 +1,4 @@
+// Form untuk memberi, mengubah, atau menghapus ulasan pesanan.
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -19,19 +20,23 @@ class _ReviewPageState extends State<ReviewPage> {
   void initState(){super.initState();rating=widget.order.rating??0;controller=TextEditingController(text:widget.order.ulasan??'');photos.addAll(widget.order.fotoUlasan);}
   @override
   void dispose(){controller.dispose();super.dispose();}
+  // Menambahkan foto pendukung ulasan dari galeri.
   Future<void> _addPhoto() async {
     final file=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:80);
     if(file!=null){photos.add(await file.readAsBytes());if(mounted)setState((){});}
   }
+  // Simpan ulasan setelah rating dipilih.
   void _save(){
     if(rating==0){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Pilih rating terlebih dahulu.')));return;}
     OrderRepository().saveReview(widget.order,rating,controller.text.trim(),photos:photos);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(editing?'Ulasan diperbarui.':'Terima kasih atas ulasanmu!')));
     Navigator.pop(context);
   }
+  // Hapus ulasan yang sudah tersimpan.
   void _delete(){
     OrderRepository().deleteReview(widget.order);Navigator.pop(context);
   }
+  // Informasi produk, rating, teks ulasan, dan lampiran foto.
   @override
   Widget build(BuildContext context)=>TintaPage(title:editing?'Ubah Ulasan':'Beri Ulasan',subtitle:'Bagikan pengalaman belanjamu',child:ListView(padding:const EdgeInsets.fromLTRB(18,8,18,26),children:[
     TintaCard(child:Row(children:[

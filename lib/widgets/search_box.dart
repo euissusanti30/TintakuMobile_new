@@ -1,0 +1,1 @@
+// Placeholder: implementasi kotak pencarian bersama belum dibuat di file ini.

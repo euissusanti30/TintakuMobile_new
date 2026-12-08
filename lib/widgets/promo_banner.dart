@@ -1,0 +1,1 @@
+// Placeholder: implementasi banner promosi belum dibuat di file ini.

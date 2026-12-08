@@ -1,0 +1,1 @@
+// Placeholder: implementasi kartu produk belum dibuat di file ini.

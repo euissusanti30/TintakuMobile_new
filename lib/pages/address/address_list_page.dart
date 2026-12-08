@@ -1,3 +1,4 @@
+// Menampilkan, memilih, dan mengelola daftar alamat pengguna.
 import 'package:flutter/material.dart';
 import '../../core/tintaku_ui.dart';
 import '../../models/address_store.dart';
@@ -10,6 +11,7 @@ class AddressListPage extends StatefulWidget {
   State<AddressListPage> createState()=>_AddressListPageState();
 }
 class _AddressListPageState extends State<AddressListPage> {
+  // Membuka form tambah/edit lalu menyimpan hasilnya di penyimpanan alamat.
   Future<void> _form({int? index}) async {
     final result=await Navigator.push<Map<String,dynamic>>(context,MaterialPageRoute(builder:(_)=>AddEditAddressPage(initialAddress:index==null?null:globalAddresses[index],addressIndex:index)));
     if(result==null||!mounted)return;
@@ -19,10 +21,12 @@ class _AddressListPageState extends State<AddressListPage> {
       else{globalAddresses[index]=address;globalSelectedAddress=index;}
     });
   }
+  // Minta konfirmasi sebelum alamat dihapus.
   Future<void> _delete(int index) async {
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Hapus alamat?'),content:const Text('Alamat ini akan dihapus dari daftar.'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Batal')),ElevatedButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Hapus'))]));
     if(ok==true&&mounted)setState(()=>removeAddressAt(index));
   }
+  // Daftar alamat; dalam selectMode, memilih item mengembalikan index.
   @override
   Widget build(BuildContext context)=>TintaPage(
     title:'Alamat Pengiriman',

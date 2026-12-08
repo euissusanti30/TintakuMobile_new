@@ -1,3 +1,4 @@
+// Menyimpan data alamat dan alamat terpilih sementara di memori.
 // Penyimpanan alamat sementara (di memori), dipakai bersama oleh
 // halaman Checkout dan halaman Daftar Alamat.
 // Nanti bagian ini diganti dengan pemanggilan API ke server.

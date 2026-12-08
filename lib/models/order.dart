@@ -1,7 +1,9 @@
+// Model pesanan dan repository untuk status pesanan serta ulasan.
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 class Order {
+  // Identitas, barang, nilai transaksi, dan status pesanan.
   late final String id;
   final List<Map<String, dynamic>> orderItems;
   final int totalAmount;
@@ -59,6 +61,7 @@ class OrderRepository extends ChangeNotifier {
 
   final List<Order> _orders = [];
 
+  // Salinan read-only mencegah daftar internal diubah langsung dari UI.
   List<Order> get orders => List.unmodifiable(_orders);
 
   void addOrder(Order order) {

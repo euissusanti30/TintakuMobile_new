@@ -1,3 +1,4 @@
+// Menampilkan produk favorit dan menyediakan pintasan ke keranjang.
 import 'package:flutter/material.dart';
 import '../../core/tintaku_ui.dart';
 import '../../models/favorite_store.dart';
@@ -9,12 +10,14 @@ class FavoritPage extends StatefulWidget {
   State<FavoritPage> createState()=>_FavoritPageState();
 }
 class _FavoritPageState extends State<FavoritPage> {
+  // Menambahkan produk favorit ke keranjang atau menaikkan jumlahnya.
   void _addToCart(Map<String,dynamic> p){
     final i=globalCartItems.indexWhere((e)=>e['nama']==p['nama']);
     if(i>=0){globalCartItems[i]['jumlah']++;globalCartItems[i]['dipilih']=true;}
     else{globalCartItems.add({'nama':p['nama'],'gambar':p['gambar'],'harga':p['harga'],'jumlah':1,'dipilih':true});}
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ditambahkan ke keranjang.')));
   }
+  // Menampilkan daftar favorit dan aksi tambah/hapus.
   @override
   Widget build(BuildContext context)=>TintaPage(
     title:'Produk Favorit',

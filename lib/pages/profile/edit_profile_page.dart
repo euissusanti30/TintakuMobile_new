@@ -1,3 +1,4 @@
+// Form untuk memperbarui informasi dan foto profil pengguna.
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -16,10 +17,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
   void initState(){super.initState();nameController=TextEditingController(text:loggedInName);emailController=TextEditingController(text:loggedInEmail);phoneController=TextEditingController(text:loggedInPhone);}
   @override
   void dispose(){nameController.dispose();emailController.dispose();phoneController.dispose();super.dispose();}
+  // Memilih foto profil dari galeri perangkat.
   Future<void> _pick() async {
     try{final file=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(file!=null){image=await file.readAsBytes();if(mounted)setState((){});}}
     catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Foto tidak dapat dibuka.')));}
   }
+  // Validasi dan simpan perubahan data profil.
   void _save(){
     final n=nameController.text.trim(),e=emailController.text.trim();
     if(n.isEmpty||!e.contains('@')){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Nama dan email harus diisi dengan benar.')));return;}
@@ -27,6 +30,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     loggedInName=n;loggedInEmail=e;loggedInPhone=phoneController.text.trim();loggedInProfileImage=image;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Profil berhasil diperbarui.')));Navigator.pop(context);
   }
+  // Foto profil dan field data akun.
   @override
   Widget build(BuildContext context)=>TintaPage(title:'Edit Profil',subtitle:'Perbarui informasi akun kamu',child:ListView(padding:const EdgeInsets.fromLTRB(18,8,18,28),children:[
     TintaCard(child:Column(children:[

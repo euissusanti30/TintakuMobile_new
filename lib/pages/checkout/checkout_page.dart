@@ -1,7 +1,9 @@
+// Mengatur alamat, pengiriman, dan ringkasan sebelum pesanan dibuat.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/tintaku_ui.dart';
-import '../../models/address_store.dart';
 import '../../widgets/custom_bottom_nav.dart';
+import '../../models/address_store.dart';
 import '../address/add_edit_address_page.dart';
 import '../address/address_list_page.dart';
 import '../payment/payment_page.dart';
@@ -14,105 +16,1584 @@ class CheckoutPage extends StatefulWidget {
   State<CheckoutPage> createState() => _CheckoutPageState();
 }
 
+class _Courier {
+  final String name, eta;
+  final int price;
+  final IconData icon;
+  final String? badge;
+  const _Courier(this.name, this.eta, this.price, this.icon, {this.badge});
+}
+
 class _CheckoutPageState extends State<CheckoutPage> {
+  static const _couriers = <_Courier>[
+    _Courier(
+      'JNE Reguler',
+      'Estimasi 2–3 hari',
+      15000,
+      Icons.local_shipping_outlined,
+    ),
+    _Courier(
+      'J&T Express',
+      'Estimasi 1–2 hari',
+      15000,
+      Icons.delivery_dining_outlined,
+      badge: 'Populer',
+    ),
+    _Courier(
+      'Instant (Same Day)',
+      'Tiba hari ini',
+      35000,
+      Icons.bolt_rounded,
+      badge: 'Tercepat',
+    ),
+  ];
+
+  static const _vouchers = <String, String>{
+    'TINTAKU10': 'Potongan Rp 10.000',
+    'GRATISONGKIR': 'Gratis ongkir s/d Rp 15.000',
+  };
+
   String courier = 'JNE Reguler';
-  static const int shipping = 15000;
-  int discount = 0;
+  String? appliedVoucher;
+  bool _protection = false;
+  static const int _protectionFee = 2500;
+
   final voucherController = TextEditingController();
-  List<Map<String,dynamic>> get items => globalCheckoutItems;
-  int get subtotal => items.fold(0, (s,e) => s + (e['harga'] as int)*(e['jumlah'] as int));
-  int get total => subtotal + shipping - discount;
-  Map<String,String>? get address => globalSelectedAddress >= 0 && globalSelectedAddress < globalAddresses.length ? globalAddresses[globalSelectedAddress] : null;
+  final noteController = TextEditingController();
+
+  List<Map<String, dynamic>> get items => globalCheckoutItems;
+  _Courier get _courier => _couriers.firstWhere((c) => c.name == courier);
+  int get shipping => _courier.price;
+  int get subtotal =>
+      items.fold(0, (s, e) => s + (e['harga'] as int) * (e['jumlah'] as int));
+  int get totalQty => items.fold(0, (s, e) => s + (e['jumlah'] as int));
+  int get discount {
+    switch (appliedVoucher) {
+      case 'TINTAKU10':
+        return 10000;
+      case 'GRATISONGKIR':
+        return shipping > 15000 ? 15000 : shipping;
+      default:
+        return 0;
+    }
+  }
+
+  int get protectionFee => _protection ? _protectionFee : 0;
+  int get total => subtotal + shipping + protectionFee - discount;
+
+  Map<String, String>? get address =>
+      globalSelectedAddress >= 0 &&
+          globalSelectedAddress < globalAddresses.length
+      ? globalAddresses[globalSelectedAddress]
+      : null;
+
+  // ---------- styling helpers ----------
+  static List<BoxShadow> get _shadow => [
+    BoxShadow(
+      color: TintaColors.blue.withOpacity(.08),
+      blurRadius: 22,
+      offset: const Offset(0, 10),
+    ),
+    BoxShadow(
+      color: Colors.black.withOpacity(.04),
+      blurRadius: 6,
+      offset: const Offset(0, 2),
+    ),
+  ];
+
+  static const _green = Color(0xFF16A34A);
 
   @override
-  void dispose() { voucherController.dispose(); super.dispose(); }
+  void dispose() {
+    voucherController.dispose();
+    noteController.dispose();
+    super.dispose();
+  }
 
+  // ---------- actions ----------
   Future<void> _addAddress() async {
-    final result = await Navigator.push<Map<String,dynamic>>(context, MaterialPageRoute(builder: (_) => const AddEditAddressPage()));
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddEditAddressPage()),
+    );
     if (result == null || !mounted) return;
-    setState(() { globalAddresses.add(Map<String,String>.from(result['address'])); globalSelectedAddress = globalAddresses.length-1; });
+    setState(() {
+      globalAddresses.add(Map<String, String>.from(result['address']));
+      globalSelectedAddress = globalAddresses.length - 1;
+    });
   }
 
   Future<void> _chooseAddress() async {
-    final index = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => const AddressListPage(selectMode: true)));
+    final index = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AddressListPage(selectMode: true),
+      ),
+    );
     if (index != null && mounted) setState(() => globalSelectedAddress = index);
   }
 
-  void _applyVoucher() {
-    if (voucherController.text.trim().toUpperCase() == 'TINTAKU10') {
-      setState(() => discount = 10000);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Voucher TINTAKU10 berhasil digunakan.')));
+  void _toast(String msg, {bool ok = true}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(18, 0, 18, 100),
+          backgroundColor: ok ? _green : Colors.redAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          content: Row(
+            children: [
+              Icon(
+                ok ? Icons.check_circle_rounded : Icons.error_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  msg,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+  }
+
+  void _applyVoucher([String? preset]) {
+    final code = (preset ?? voucherController.text).trim().toUpperCase();
+    if (_vouchers.containsKey(code)) {
+      HapticFeedback.mediumImpact();
+      setState(() => appliedVoucher = code);
+      voucherController.clear();
+      FocusScope.of(context).unfocus();
+      _toast('Voucher $code berhasil digunakan.');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kode voucher tidak valid. Coba TINTAKU10.')));
+      HapticFeedback.heavyImpact();
+      _toast('Kode voucher tidak valid. Coba TINTAKU10.', ok: false);
     }
   }
 
+  // ---------- build ----------
   @override
   Widget build(BuildContext context) {
-    if (!isLoggedIn) {
-      return Scaffold(body: Center(child: TintaButton(label: 'Login untuk melanjutkan', onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginPage())))));
-    }
+    if (!isLoggedIn) return _loginRequired();
+
+    final sections = <Widget>[
+      _stepper(),
+      _section(
+        Icons.location_on_rounded,
+        'Alamat Pengiriman',
+        action: address == null ? 'Tambah' : 'Ubah',
+        onAction: address == null ? _addAddress : _chooseAddress,
+        child: _addressCard(),
+      ),
+      _section(
+        Icons.shopping_bag_rounded,
+        'Produk yang Dibeli',
+        trailing: '$totalQty item',
+        child: _productCard(),
+      ),
+      _section(
+        Icons.local_shipping_rounded,
+        'Metode Pengiriman',
+        child: _courierCard(),
+      ),
+      _section(
+        Icons.confirmation_number_rounded,
+        'Voucher & Promo',
+        child: _voucherCard(),
+      ),
+      _section(
+        Icons.edit_note_rounded,
+        'Catatan untuk Penjual',
+        trailing: 'Opsional',
+        child: _noteCard(),
+      ),
+      _section(
+        Icons.verified_user_rounded,
+        'Layanan Tambahan',
+        child: _protectionCard(),
+      ),
+      _section(
+        Icons.receipt_long_rounded,
+        'Ringkasan Belanja',
+        child: _summaryCard(),
+      ),
+      _trustRow(),
+    ];
+
     return TintaPage(
       title: 'Checkout',
       subtitle: 'Periksa pesanan sebelum pembayaran',
-      child: ListView(padding: const EdgeInsets.fromLTRB(18, 4, 18, 110), children: [
-        Row(children: const [
-          _StepItem(number:'1',title:'Keranjang',done:true), Expanded(child: Divider(color:TintaColors.blue)), _StepItem(number:'2',title:'Checkout',done:true), Expanded(child: Divider()), _StepItem(number:'3',title:'Bayar'),
-        ]),
-        const SizedBox(height: 20),
-        TintaSectionTitle('Alamat Pengiriman', action: address == null ? 'Tambah' : 'Ubah', onAction: address == null ? _addAddress : _chooseAddress),
-        TintaCard(child: address == null ? InkWell(onTap: _addAddress, child: const Row(children: [Icon(Icons.add_location_alt_outlined, color: TintaColors.blue), SizedBox(width: 10), Expanded(child: Text('Tambahkan alamat pengiriman', style: TextStyle(color: TintaColors.blue, fontWeight: FontWeight.w700))), Icon(Icons.chevron_right_rounded)])) : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.location_on_outlined, color: TintaColors.blue, size: 24), const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(address!['nama'] ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
-            Text(address!['phone'] ?? '', style: const TextStyle(color: TintaColors.muted, fontSize: 11)),
-            const SizedBox(height: 5),
-            Text(formatFullAddress(address!), style: const TextStyle(fontSize: 11, height: 1.4)),
-          ])),
-        ])),
-        const SizedBox(height: 18),
-        const TintaSectionTitle('Produk yang Dibeli'),
-        TintaCard(child: Column(children: items.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Row(children: [
-          Container(width: 54,height: 58,padding: const EdgeInsets.all(4),decoration: BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(10)),child:Image.asset(e['gambar'],fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.inventory_2_outlined))),
-          const SizedBox(width: 10),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(e['nama'],style:const TextStyle(fontSize:11,fontWeight:FontWeight.w700)),Text('${e['jumlah']} produk',style:const TextStyle(fontSize:10,color:TintaColors.muted))])),
-          Text(tintaRupiah((e['harga'] as int)*(e['jumlah'] as int)),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w800)),
-        ]))).toList())),
-        const SizedBox(height: 18),
-        const TintaSectionTitle('Metode Pengiriman'),
-        TintaCard(child: Column(children: [
-          RadioListTile<String>(contentPadding: EdgeInsets.zero, value:'JNE Reguler', groupValue:courier, onChanged:(v)=>setState(()=>courier=v!), title:const Text('JNE Reguler',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12)), subtitle:const Text('Estimasi 2–3 hari • Rp 15.000',style:TextStyle(fontSize:10)), secondary:const Icon(Icons.local_shipping_outlined,color:TintaColors.blue)),
-          const Divider(height:1),
-          RadioListTile<String>(contentPadding: EdgeInsets.zero, value:'J&T Express', groupValue:courier, onChanged:(v)=>setState(()=>courier=v!), title:const Text('J&T Express',style:TextStyle(fontWeight:FontWeight.w700,fontSize:12)), subtitle:const Text('Estimasi 1–2 hari • Rp 15.000',style:TextStyle(fontSize:10)), secondary:const Icon(Icons.delivery_dining_outlined,color:TintaColors.blue)),
-        ])),
-        const SizedBox(height: 18),
-        const TintaSectionTitle('Voucher'),
-        Row(children: [Expanded(child: TextField(controller:voucherController,decoration:const InputDecoration(hintText:'Masukkan kode voucher',prefixIcon:Icon(Icons.confirmation_number_outlined)))), const SizedBox(width:8), TintaButton(label:'Gunakan',compact:true,outlined:true,onPressed:_applyVoucher)]),
-        const SizedBox(height: 18),
-        const TintaSectionTitle('Ringkasan Belanja'),
-        TintaCard(child: Column(children: [
-          _summary('Total Produk',tintaRupiah(subtotal)),
-          _summary('Ongkos Kirim',tintaRupiah(shipping)),
-          _summary('Diskon',discount==0?'-':'-${tintaRupiah(discount)}'),
-          const Divider(height:20),
-          _summary('Total Pembayaran',tintaRupiah(total),bold:true),
-        ])),
-      ]),
+      child: ListView.builder(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(18, 6, 18, 130),
+        itemCount: sections.length,
+        itemBuilder: (_, i) => TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Duration(milliseconds: 350 + i * 70),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, w) => Opacity(
+            opacity: v,
+            child: Transform.translate(
+              offset: Offset(0, 18 * (1 - v)),
+              child: w,
+            ),
+          ),
+          child: sections[i],
+        ),
+      ),
       floatingActionButton: null,
-      bottomNavigationBar: SafeArea(top: false, child: Container(padding: const EdgeInsets.fromLTRB(18,12,18,12),decoration:const BoxDecoration(color:Colors.white,border:Border(top:BorderSide(color:TintaColors.line))),child:Row(children:[
-        Expanded(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Total Pembayaran',style:TextStyle(fontSize:10,color:TintaColors.muted)),Text(tintaRupiah(total),style:const TextStyle(fontWeight:FontWeight.w900,color:TintaColors.blue,fontSize:17))])),
-        const SizedBox(width:12),
-        Expanded(child:TintaButton(label:'Lanjut Bayar',icon:Icons.arrow_forward_rounded,onPressed:items.isEmpty || address==null ? null : () => Navigator.push(context,MaterialPageRoute(builder:(_)=>PaymentPage(orderItems:items,totalAmount:total,kurir:courier,ongkir:shipping,diskon:discount,deliveryAddress:address))))),
-      ]))),
+      bottomNavigationBar: _bottomBar(),
     );
   }
 
-  Widget _summary(String label,String value,{bool bold=false}) => Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Text(label,style:TextStyle(fontSize:12,color:bold?TintaColors.ink:TintaColors.muted,fontWeight:bold?FontWeight.w800:FontWeight.w500))),Text(value,style:TextStyle(fontSize:12,fontWeight:bold?FontWeight.w900:FontWeight.w600,color:bold?TintaColors.blue:TintaColors.ink))]));
+  Widget _loginRequired() => Scaffold(
+    backgroundColor: TintaColors.canvas,
+    body: Stack(
+      children: [
+        Positioned(
+          top: -105,
+          right: -90,
+          child: _decorativeCircle(
+            250,
+            TintaColors.blue.withValues(alpha: .055),
+          ),
+        ),
+        Positioned(
+          bottom: -120,
+          left: -95,
+          child: _decorativeCircle(
+            280,
+            TintaColors.royal.withValues(alpha: .06),
+          ),
+        ),
+        SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 48)
+                      .clamp(0.0, constraints.maxHeight)
+                      .toDouble(),
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 430),
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: TintaColors.line),
+                        boxShadow: _shadow,
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(27),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              height: 166,
+                              width: double.infinity,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          TintaColors.navy,
+                                          TintaColors.blue,
+                                          TintaColors.royal,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: -52,
+                                    right: -20,
+                                    child: _decorativeCircle(
+                                      140,
+                                      Colors.white.withValues(alpha: .07),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    bottom: -90,
+                                    left: -25,
+                                    child: _decorativeCircle(
+                                      150,
+                                      Colors.white.withValues(alpha: .055),
+                                    ),
+                                  ),
+                                  Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 70,
+                                          height: 70,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              23,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(
+                                                  alpha: .14,
+                                                ),
+                                                blurRadius: 18,
+                                                offset: const Offset(0, 7),
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Icon(
+                                            Icons.lock_outline_rounded,
+                                            color: TintaColors.blue,
+                                            size: 32,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 11),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(
+                                              alpha: .13,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: .22,
+                                              ),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'AKUN DIPERLUKAN',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              letterSpacing: 1,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                24,
+                                25,
+                                24,
+                                22,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Center(
+                                    child: Text(
+                                      'Masuk untuk Checkout',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: TintaColors.ink,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -.3,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 9),
+                                  const Text(
+                                    'Masuk terlebih dahulu agar pesanan dan pembayaranmu dapat diproses.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: TintaColors.muted,
+                                      fontSize: 12,
+                                      height: 1.55,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 22),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: TintaButton(
+                                      label: 'Masuk ke akun',
+                                      icon: Icons.arrow_forward_rounded,
+                                      onPressed: () => Navigator.pushReplacement(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => const LoginPage(),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 13),
+                                  const Center(
+                                    child: Text(
+                                      'Silakan masuk atau daftar untuk melanjutkan.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: TintaColors.muted,
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _decorativeCircle(double size, Color color) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
+
+  // ---------- generic pieces ----------
+  Widget _card({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16),
+  }) => Container(
+    width: double.infinity,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: _shadow,
+    ),
+    child: child,
+  );
+
+  Widget _section(
+    IconData icon,
+    String title, {
+    required Widget child,
+    String? action,
+    VoidCallback? onAction,
+    String? trailing,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 2),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: TintaColors.blue.withOpacity(.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 16, color: TintaColors.blue),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: TintaColors.ink,
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  Text(
+                    trailing,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: TintaColors.muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (action != null)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: onAction,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: TintaColors.blue.withOpacity(.1),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        action,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: TintaColors.blue,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+
+  // ---------- stepper ----------
+  Widget _stepper() => _card(
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _StepItem(number: '1', title: 'Keranjang', done: true),
+        _stepLine(true),
+        const _StepItem(
+          number: '2',
+          title: 'Checkout',
+          done: true,
+          active: true,
+        ),
+        _stepLine(false),
+        const _StepItem(number: '3', title: 'Bayar'),
+      ],
+    ),
+  );
+
+  Widget _stepLine(bool done) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.only(top: 14, left: 6, right: 6),
+      child: Container(
+        height: 3,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4),
+          gradient: done
+              ? LinearGradient(
+                  colors: [TintaColors.blue, TintaColors.blue.withOpacity(.75)],
+                )
+              : null,
+          color: done ? null : TintaColors.line,
+        ),
+      ),
+    ),
+  );
+
+  // ---------- address ----------
+  Widget _addressCard() {
+    final a = address;
+    if (a == null) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: _addAddress,
+        child: _card(
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: TintaColors.blue.withOpacity(.1),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.add_location_alt_outlined,
+                  color: TintaColors.blue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tambahkan alamat pengiriman',
+                      style: TextStyle(
+                        color: TintaColors.blue,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Diperlukan untuk melanjutkan pembayaran',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: TintaColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: TintaColors.blue),
+            ],
+          ),
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: _shadow,
+        color: Colors.white,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 5,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [TintaColors.blue, TintaColors.blue.withOpacity(.4)],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: TintaColors.blue.withOpacity(.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_rounded,
+                        color: TintaColors.blue,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  a['nama'] ?? '',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _green.withOpacity(.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Dipilih',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    color: _green,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            a['phone'] ?? '',
+                            style: const TextStyle(
+                              color: TintaColors.muted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            formatFullAddress(a),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- products ----------
+  Widget _productCard() {
+    if (items.isEmpty) {
+      return _card(
+        child: const Center(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Text(
+              'Belum ada produk dipilih',
+              style: TextStyle(color: TintaColors.muted, fontSize: 12),
+            ),
+          ),
+        ),
+      );
+    }
+    return _card(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Column(
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, color: TintaColors.line.withOpacity(.8)),
+            _productRow(items[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _productRow(Map<String, dynamic> e) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Row(
+      children: [
+        Container(
+          width: 60,
+          height: 64,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: TintaColors.canvas,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: TintaColors.line.withOpacity(.7)),
+          ),
+          child: Image.asset(
+            e['gambar'],
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) =>
+                const Icon(Icons.inventory_2_outlined),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                e['nama'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: TintaColors.canvas,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'x${e['jumlah']}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: TintaColors.muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    tintaRupiah(e['harga'] as int),
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: TintaColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          tintaRupiah((e['harga'] as int) * (e['jumlah'] as int)),
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w900,
+            color: TintaColors.ink,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // ---------- courier ----------
+  Widget _courierCard() =>
+      Column(children: [for (final c in _couriers) _courierTile(c)]);
+
+  Widget _courierTile(_Courier c) {
+    final sel = courier == c.name;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => courier = c.name);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: sel ? TintaColors.blue.withOpacity(.05) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: sel ? TintaColors.blue : TintaColors.line,
+            width: sel ? 1.6 : 1,
+          ),
+          boxShadow: sel
+              ? _shadow
+              : [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(.03),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: sel
+                    ? TintaColors.blue
+                    : TintaColors.blue.withOpacity(.1),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(
+                c.icon,
+                color: sel ? Colors.white : TintaColors.blue,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          c.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      if (c.badge != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withOpacity(.14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            c.badge!,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.orange.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    c.eta,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: TintaColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  tintaRupiah(c.price),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    color: sel ? TintaColors.blue : TintaColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: sel ? TintaColors.blue : Colors.transparent,
+                    border: Border.all(
+                      color: sel ? TintaColors.blue : TintaColors.line,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: sel
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: Colors.white,
+                        )
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- voucher ----------
+  Widget _voucherCard() {
+    if (appliedVoucher != null) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [_green.withOpacity(.12), _green.withOpacity(.04)],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _green.withOpacity(.4)),
+          boxShadow: [
+            BoxShadow(
+              color: _green.withOpacity(.1),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: const BoxDecoration(
+                color: _green,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.check_rounded, color: Colors.white),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    appliedVoucher!,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Hemat ${tintaRupiah(discount)} • ${_vouchers[appliedVoucher]}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: _green,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => appliedVoucher = null),
+              child: const Text(
+                'Hapus',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: voucherController,
+                  textCapitalization: TextCapitalization.characters,
+                  onSubmitted: (_) => _applyVoucher(),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Masukkan kode voucher',
+                    hintStyle: const TextStyle(
+                      fontSize: 12,
+                      color: TintaColors.muted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.confirmation_number_outlined,
+                      color: TintaColors.blue,
+                      size: 20,
+                    ),
+                    filled: true,
+                    fillColor: TintaColors.canvas,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              TintaButton(
+                label: 'Gunakan',
+                compact: true,
+                onPressed: _applyVoucher,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const Text(
+            'Voucher tersedia',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: TintaColors.muted,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final e in _vouchers.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _applyVoucher(e.key),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: TintaColors.blue.withOpacity(.3)),
+                    color: TintaColors.blue.withOpacity(.04),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.local_offer_rounded,
+                        size: 18,
+                        color: TintaColors.blue,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              e.key,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              e.value,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: TintaColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Text(
+                        'Pakai',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: TintaColors.blue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- note ----------
+  Widget _noteCard() => _card(
+    padding: const EdgeInsets.all(12),
+    child: TextField(
+      controller: noteController,
+      maxLines: 3,
+      maxLength: 120,
+      style: const TextStyle(fontSize: 12.5),
+      decoration: InputDecoration(
+        hintText: 'Contoh: tolong dikemas rapi / bungkus kado',
+        hintStyle: const TextStyle(fontSize: 12, color: TintaColors.muted),
+        filled: true,
+        fillColor: TintaColors.canvas,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+      ),
+    ),
+  );
+
+  // ---------- extra service ----------
+  Widget _protectionCard() => GestureDetector(
+    onTap: () => setState(() => _protection = !_protection),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _protection ? TintaColors.blue.withOpacity(.05) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: _protection ? TintaColors.blue : Colors.transparent,
+          width: 1.4,
+        ),
+        boxShadow: _shadow,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: TintaColors.blue.withOpacity(.1),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(Icons.shield_outlined, color: TintaColors.blue),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Proteksi Pengiriman',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Ganti rugi jika paket rusak / hilang • ${tintaRupiah(_protectionFee)}',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: TintaColors.muted,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            value: _protection,
+            activeColor: TintaColors.blue,
+            onChanged: (v) => setState(() => _protection = v),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  // ---------- summary ----------
+  Widget _summaryCard() => _card(
+    child: Column(
+      children: [
+        _summary('Total Produk ($totalQty item)', tintaRupiah(subtotal)),
+        _summary('Ongkos Kirim', tintaRupiah(shipping)),
+        if (_protection)
+          _summary('Proteksi Pengiriman', tintaRupiah(protectionFee)),
+        _summary(
+          'Diskon',
+          discount == 0 ? '-' : '-${tintaRupiah(discount)}',
+          color: discount == 0 ? null : _green,
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Divider(height: 1, color: TintaColors.line.withOpacity(.9)),
+        ),
+        _summary('Total Pembayaran', tintaRupiah(total), bold: true),
+        if (discount > 0) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: _green.withOpacity(.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.savings_outlined, size: 16, color: _green),
+                const SizedBox(width: 8),
+                Text(
+                  'Kamu hemat ${tintaRupiah(discount)} di pesanan ini!',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _green,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _summary(
+    String label,
+    String value, {
+    bool bold = false,
+    Color? color,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: bold ? 13 : 12,
+              color: bold ? TintaColors.ink : TintaColors.muted,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: bold ? 15 : 12,
+            fontWeight: bold ? FontWeight.w900 : FontWeight.w700,
+            color: color ?? (bold ? TintaColors.blue : TintaColors.ink),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // ---------- trust badges ----------
+  Widget _trustRow() => Padding(
+    padding: const EdgeInsets.only(top: 22),
+    child: Row(
+      children: const [
+        Expanded(
+          child: _TrustItem(
+            icon: Icons.lock_outline_rounded,
+            label: 'Pembayaran\nAman',
+          ),
+        ),
+        Expanded(
+          child: _TrustItem(
+            icon: Icons.verified_outlined,
+            label: 'Produk\nOriginal',
+          ),
+        ),
+        Expanded(
+          child: _TrustItem(
+            icon: Icons.support_agent_rounded,
+            label: 'Bantuan\n24/7',
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // ---------- bottom bar ----------
+  Widget _bottomBar() {
+    final canPay = items.isNotEmpty && address != null;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.09),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (address == null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 14,
+                        color: Colors.orange.shade800,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Tambahkan alamat pengiriman terlebih dahulu',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: Colors.orange.shade800,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Total Pembayaran',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: TintaColors.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          transitionBuilder: (c, a) =>
+                              FadeTransition(opacity: a, child: c),
+                          child: Text(
+                            tintaRupiah(total),
+                            key: ValueKey(total),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: TintaColors.blue,
+                              fontSize: 19,
+                            ),
+                          ),
+                        ),
+                        if (discount > 0)
+                          Text(
+                            'Hemat ${tintaRupiah(discount)}',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: _green,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TintaButton(
+                      label: 'Lanjut Bayar',
+                      icon: Icons.arrow_forward_rounded,
+                      onPressed: !canPay
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PaymentPage(
+                                  orderItems: items,
+                                  totalAmount: total,
+                                  kurir: courier,
+                                  ongkir: shipping,
+                                  diskon: discount,
+                                  deliveryAddress: address,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _StepItem extends StatelessWidget {
-  final String number,title; final bool done;
-  const _StepItem({required this.number,required this.title,this.done=false});
+  final String number, title;
+  final bool done, active;
+  const _StepItem({
+    required this.number,
+    required this.title,
+    this.done = false,
+    this.active = false,
+  });
+
   @override
-  Widget build(BuildContext context)=>Column(children:[CircleAvatar(radius:15,backgroundColor:done?TintaColors.blue:TintaColors.line,child:Text(number,style:TextStyle(color:done?Colors.white:TintaColors.muted,fontSize:11,fontWeight:FontWeight.w800))),const SizedBox(height:5),Text(title,style:TextStyle(fontSize:9,color:done?TintaColors.blue:TintaColors.muted,fontWeight:FontWeight.w700))]);
+  Widget build(BuildContext context) => Column(
+    children: [
+      Container(
+        width: 30,
+        height: 30,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done ? TintaColors.blue : TintaColors.line,
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: TintaColors.blue.withOpacity(.35),
+                    blurRadius: 12,
+                    spreadRadius: 2,
+                  ),
+                ]
+              : null,
+        ),
+        child: done && !active
+            ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
+            : Text(
+                number,
+                style: TextStyle(
+                  color: done ? Colors.white : TintaColors.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+      ),
+      const SizedBox(height: 6),
+      Text(
+        title,
+        style: TextStyle(
+          fontSize: 10,
+          color: done ? TintaColors.blue : TintaColors.muted,
+          fontWeight: active ? FontWeight.w900 : FontWeight.w700,
+        ),
+      ),
+    ],
+  );
+}
+
+class _TrustItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _TrustItem({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: TintaColors.blue.withOpacity(.1),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Icon(icon, color: TintaColors.blue, size: 21),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        label,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 10,
+          color: TintaColors.muted,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+      ),
+    ],
+  );
 }

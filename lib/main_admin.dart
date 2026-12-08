@@ -1,3 +1,4 @@
+// Titik masuk terpisah untuk aplikasi panel admin TintaKu.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'admin/admin_pages.dart';
@@ -18,6 +19,8 @@ class TintaKuAdminApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        pageTransitionsTheme:tintaPageTransitionsTheme,
+        splashFactory:InkRipple.splashFactory,
         colorScheme: ColorScheme.fromSeed(seedColor:TintaColors.blue,primary:TintaColors.blue,secondary:TintaColors.royal,surface:Colors.white),
         scaffoldBackgroundColor:TintaColors.canvas,
         textTheme:text.apply(bodyColor:TintaColors.ink,displayColor:TintaColors.ink),

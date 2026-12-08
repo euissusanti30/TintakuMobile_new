@@ -1,3 +1,4 @@
+// Menyimpan data toko admin sementara dan memberi tahu UI saat data berubah.
 import 'package:flutter/foundation.dart';
 import '../models/order.dart';
 
@@ -5,6 +6,7 @@ class AdminStore extends ChangeNotifier {
   AdminStore._();
   static final AdminStore instance = AdminStore._();
 
+  // Data contoh katalog yang dibaca dan diubah oleh halaman admin.
   final List<Map<String, dynamic>> products = [
     {'id':'PRD001','name':'Epson 003 Black','brand':'Epson','price':145000,'stock':50,'image':'assets/img/epson_hitam.png.jpeg','active':true},
     {'id':'PRD002','name':'Canon GI-790 Color','brand':'Canon','price':160000,'stock':38,'image':'assets/img/canon_magenta.png.jpeg','active':true},
@@ -16,6 +18,7 @@ class AdminStore extends ChangeNotifier {
     {'id':'PRD008','name':'Canon GI-790 Black','brand':'Canon','price':160000,'stock':48,'image':'assets/img/canon_hitam.png.jpeg','active':true},
   ];
 
+  // Data contoh pesanan dan pelanggan untuk panel admin.
   final List<Map<String, dynamic>> orders = [
     {'id':'#TK20251029001','date':'29 Okt 2025','customer':'Andi Saputra','product':'Epson 003 Black','image':'assets/img/epson_hitam.png.jpeg','qty':2,'total':305000,'status':'Diproses','payment':'Transfer Bank','address':'Bandung'},
     {'id':'#TK20251028002','date':'28 Okt 2025','customer':'Siti Rahma','product':'Canon GI-790 Color','image':'assets/img/canon_magenta.png.jpeg','qty':1,'total':160000,'status':'Dikirim','payment':'QRIS','address':'Jakarta'},
@@ -29,11 +32,13 @@ class AdminStore extends ChangeNotifier {
     {'name':'Euis Susanti','email':'euis@email.com','phone':'081234567891'},
   ];
 
+  // Ringkasan angka toko yang ditampilkan pada dashboard dan laporan.
   int get activeProducts => products.where((p)=>p['active']==true).length;
   int get totalStock => products.fold<int>(0,(s,p)=>s+(p['stock'] as int));
   int get totalRevenue => orders.where((o)=>o['status']=='Selesai'||o['status']=='Dikirim').fold<int>(0,(s,o)=>s+(o['total'] as int));
   int get totalOrders => orders.length;
 
+  // Mutasi data admin selalu memberi tahu widget yang mendengarkan.
   void saveProduct(Map<String,dynamic> product,{String? id}) {
     if(id==null) {
       product['id']='PRD${(products.length+1).toString().padLeft(3,'0')}';

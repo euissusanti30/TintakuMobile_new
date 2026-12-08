@@ -1,3 +1,4 @@
+// Titik masuk aplikasi utama untuk pengguna TintaKu.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'pages/welcome/welcome_page.dart';
@@ -19,6 +20,8 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        pageTransitionsTheme: tintaPageTransitionsTheme,
+        splashFactory: InkRipple.splashFactory,
         colorScheme: ColorScheme.fromSeed(seedColor: TintaColors.blue, primary: TintaColors.blue, secondary: TintaColors.royal, surface: Colors.white),
         scaffoldBackgroundColor: TintaColors.canvas,
         textTheme: text.apply(bodyColor: TintaColors.ink, displayColor: TintaColors.ink),

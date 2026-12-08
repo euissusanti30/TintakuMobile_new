@@ -1,3 +1,4 @@
+// Widget logo metode pembayaran dengan tampilan pengganti bila aset tiada.
 import 'package:flutter/material.dart';
 
 /// Logo metode pembayaran.

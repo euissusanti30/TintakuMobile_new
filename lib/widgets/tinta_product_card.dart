@@ -1,3 +1,4 @@
+// Kartu produk TintaKu dengan merek, harga, favorit, dan tombol detail.
 import 'package:flutter/material.dart';
 import '../core/tintaku_ui.dart';
 import 'favorite_button.dart';
@@ -21,6 +22,7 @@ class TintaProductCard extends StatelessWidget {
   int get _numericPrice => int.tryParse(price.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
   @override
+  // Tata letak kartu: merek/favorit, gambar, informasi harga, dan detail.
   Widget build(BuildContext context) => Material(
     color: Colors.white,
     borderRadius: BorderRadius.circular(21),

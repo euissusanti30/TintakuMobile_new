@@ -1,3 +1,4 @@
+// Mengelola daftar produk favorit sementara yang dipakai lintas halaman.
 // Penyimpanan produk favorit sementara (di memori).
 // Nanti diganti pemanggilan API ke server.
 
