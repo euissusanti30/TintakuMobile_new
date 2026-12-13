@@ -2,8 +2,9 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../widgets/custom_bottom_nav.dart';
+import '../../providers/customer_provider.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -11,25 +12,49 @@ class EditProfilePage extends StatefulWidget {
   State<EditProfilePage> createState()=>_EditProfilePageState();
 }
 class _EditProfilePageState extends State<EditProfilePage> {
-  Uint8List? image=loggedInProfileImage;
+  late Uint8List? image;
   late final TextEditingController nameController,emailController,phoneController;
+  
   @override
-  void initState(){super.initState();nameController=TextEditingController(text:loggedInName);emailController=TextEditingController(text:loggedInEmail);phoneController=TextEditingController(text:loggedInPhone);}
+  void initState(){
+    super.initState();
+    final customerProvider = context.read<CustomerProvider>();
+    final customer = customerProvider.customer;
+    image = null; // TODO: Load from customer provider if available
+    nameController=TextEditingController(text: customer?.nama ?? '');
+    emailController=TextEditingController(text: customer?.email ?? '');
+    phoneController=TextEditingController(text: customer?.noTelp ?? '');
+  }
+  
   @override
   void dispose(){nameController.dispose();emailController.dispose();phoneController.dispose();super.dispose();}
+  
   // Memilih foto profil dari galeri perangkat.
   Future<void> _pick() async {
     try{final file=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85);if(file!=null){image=await file.readAsBytes();if(mounted)setState((){});}}
     catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Foto tidak dapat dibuka.')));}
   }
+  
   // Validasi dan simpan perubahan data profil.
-  void _save(){
+  Future<void> _save() async {
     final n=nameController.text.trim(),e=emailController.text.trim();
     if(n.isEmpty||!e.contains('@')){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Nama dan email harus diisi dengan benar.')));return;}
-    final old=loggedInEmail;for(final u in registeredUsers){if(u['email']==old){u['nama']=n;u['email']=e;}}
-    loggedInName=n;loggedInEmail=e;loggedInPhone=phoneController.text.trim();loggedInProfileImage=image;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Profil berhasil diperbarui.')));Navigator.pop(context);
+    
+    final customerProvider = context.read<CustomerProvider>();
+    final success = await customerProvider.updateProfile(
+      nama: n,
+      alamat: customerProvider.customer?.alamat,
+      noTelp: phoneController.text.trim(),
+    );
+    
+    if (success) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Profil berhasil diperbarui.')));
+      if(mounted) Navigator.pop(context);
+    } else {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Gagal update: ${customerProvider.errorMessage}')));
+    }
   }
+  
   // Foto profil dan field data akun.
   @override
   Widget build(BuildContext context)=>TintaPage(title:'Edit Profil',subtitle:'Perbarui informasi akun kamu',child:ListView(padding:const EdgeInsets.fromLTRB(18,8,18,28),children:[

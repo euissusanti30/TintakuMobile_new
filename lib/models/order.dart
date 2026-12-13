@@ -1,5 +1,4 @@
 // Model pesanan dan repository untuk status pesanan serta ulasan.
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 class Order {

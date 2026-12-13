@@ -10,6 +10,7 @@ class FavoriteButton extends StatefulWidget {
   final String nama;
   final String gambar;
   final int harga;
+  final String? productId;
   final Color inactiveColor;
   final double size;
   final double buttonSize;
@@ -24,6 +25,7 @@ class FavoriteButton extends StatefulWidget {
     required this.nama,
     required this.gambar,
     required this.harga,
+    this.productId,
     this.inactiveColor = TintaColors.muted,
     this.size = 22,
     this.buttonSize = 34,
@@ -99,6 +101,7 @@ class _FavoriteButtonState extends State<FavoriteButton>
               nama: widget.nama,
               gambar: widget.gambar,
               harga: widget.harga,
+              productId: widget.productId,
             );
             if (added) {
               _burst.forward(from: 0);

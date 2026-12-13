@@ -1,28 +1,7 @@
 // Navigasi bawah bersama untuk berpindah antarhalaman utama aplikasi.
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../core/tintaku_ui.dart';
-import '../pages/beranda/beranda_page.dart';
-import '../pages/produk/produk_page.dart';
-import '../pages/keranjang/keranjang_page.dart';
-import '../pages/riwayat/riwayat_page.dart';
-import '../pages/profile/profile_page.dart';
-import '../pages/login/login_page.dart';
 
-bool isLoggedIn = false;
-String loggedInEmail = 'chairul@email.com';
-String loggedInName = 'Chairul Anwar';
-String loggedInPhone = '';
-Uint8List? loggedInProfileImage;
-
-List<Map<String, String>> registeredUsers = [
-  {'nama': 'Chairul Anwar', 'email': 'chairul@email.com'},
-];
-
-/// Data satu item navigasi.
-/// [index] = nilai selectedIndex yang dipakai screen lama
-/// (Beranda=0, Keranjang=1, Produk=2, Pesanan=3, Profil=4).
 class _NavItem {
   final int index;
   final IconData activeIcon;
@@ -35,11 +14,13 @@ class CustomBottomNav extends StatelessWidget {
   final int selectedIndex;
 
   /// Opsional: tampilkan badge jumlah item di tombol keranjang.
+  final Function(int) onTabSelected;
   final int cartCount;
 
   const CustomBottomNav({
     super.key,
     required this.selectedIndex,
+    required this.onTabSelected,
     this.cartCount = 0,
   });
 
@@ -82,25 +63,9 @@ class CustomBottomNav extends StatelessWidget {
     'Profil',
   );
 
-  void _go(BuildContext context, int index, Widget page) {
-    if (selectedIndex == index) return; // sudah di halaman ini
-    HapticFeedback.selectionClick();
-    Navigator.pushReplacement(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (_, __, ___) => page,
-        transitionDuration: const Duration(milliseconds: 220),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-        transitionsBuilder: (_, animation, __, child) =>
-            FadeTransition(opacity: animation, child: child),
-      ),
-    );
-  }
-
   Widget _item(
     BuildContext context,
-    _NavItem item,
-    Widget page, {
+    _NavItem item, {
     int badgeCount = 0,
   }) {
     final active = selectedIndex == item.index;
@@ -112,7 +77,7 @@ class CustomBottomNav extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: () => _go(context, item.index, page),
+            onTap: () => onTabSelected(item.index),
             borderRadius: BorderRadius.circular(22),
             splashColor: TintaColors.pale,
             highlightColor: TintaColors.pale.withValues(alpha: .5),
@@ -216,7 +181,7 @@ class CustomBottomNav extends StatelessWidget {
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: () => _go(context, _productIndex, const ProdukPage()),
+                onTap: () => onTabSelected(_productIndex),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 240),
                   curve: Curves.easeOutCubic,
@@ -288,11 +253,10 @@ class CustomBottomNav extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    _item(context, _beranda, const BerandaPage()),
+                    _item(context, _beranda),
                     _item(
                       context,
                       _keranjang,
-                      const KeranjangPage(),
                       badgeCount: cartCount,
                     ),
                     // Slot kosong untuk tombol Produk + labelnya
@@ -325,12 +289,8 @@ class CustomBottomNav extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _item(context, _pesanan, const RiwayatPage()),
-                    _item(
-                      context,
-                      _profil,
-                      isLoggedIn ? const ProfilePage() : const LoginPage(),
-                    ),
+                    _item(context, _pesanan),
+                    _item(context, _profil),
                   ],
                 ),
               ),

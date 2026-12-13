@@ -1,8 +1,12 @@
 // Layar pembuka sebelum pengguna masuk ke halaman utama.
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../pages/beranda/beranda_page.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/customer_provider.dart';
+import '../customer/customer_shell.dart';
+import '../../admin/admin_pages.dart';
 
 class WelcomePage extends StatefulWidget {
   const WelcomePage({super.key});
@@ -58,17 +62,36 @@ class _WelcomePageState extends State<WelcomePage>
     super.dispose();
   }
 
-  void _go() {
+  void _go() async {
     if (!mounted || _navigated) return;
-    // jangan menimpa halaman lain (mis. Login) yang sedang dibuka pengguna
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     _navigated = true;
+
+    final authProvider = context.read<AuthProvider>();
+    final customerProvider = context.read<CustomerProvider>();
+
+    Widget destination;
+
+    // Default ke CustomerShell (Beranda) agar bisa browse produk
+    destination = const CustomerShell();
+    
+    // Cek apakah user sudah login untuk restore data profil
+    if (authProvider.user != null) {
+      if (customerProvider.customer == null) {
+        await customerProvider.fetchCustomer(authProvider.userId!);
+      }
+      if (customerProvider.customer?.role == 'admin') {
+        destination = const AdminShell();
+      }
+    }
+
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, __, ___) => const BerandaPage(),
-        transitionsBuilder: (_, a, __, child) =>
+        pageBuilder: (_, _, _) => destination,
+        transitionsBuilder: (_, a, _, child) =>
             FadeTransition(opacity: a, child: child),
       ),
     );
@@ -104,7 +127,7 @@ class _WelcomePageState extends State<WelcomePage>
         // lingkaran dekoratif yang melayang pelan
         AnimatedBuilder(
           animation: _loop,
-          builder: (_, __) {
+          builder: (_, _) {
             final t = _loop.value * 2 * math.pi;
             return Stack(
               children: [
@@ -151,39 +174,41 @@ class _WelcomePageState extends State<WelcomePage>
   );
 
   // ---------- logo + judul + progress ----------
-  Widget _center() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 36),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _logo(),
-        const SizedBox(height: 34),
-        _fadeUp(
-          .25,
-          .7,
-          const Text(
-            'TintaKu',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 36,
-              letterSpacing: -.8,
+  Widget _center() => SingleChildScrollView(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _logo(),
+          const SizedBox(height: 24),
+          _fadeUp(
+            .25,
+            .7,
+            const Text(
+              'TintaKu',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+                fontSize: 32,
+                letterSpacing: -.8,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        _fadeUp(
-          .35,
-          .8,
-          const Text(
-            'Temukan tinta yang tepat untuk printermu',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+          const SizedBox(height: 6),
+          _fadeUp(
+            .35,
+            .8,
+            const Text(
+              'Temukan tinta yang tepat untuk printermu',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
+            ),
           ),
-        ),
-        const SizedBox(height: 44),
-        _fadeUp(.5, 1, _progressBlock()),
-      ],
+          const SizedBox(height: 32),
+          _fadeUp(.5, 1, _progressBlock()),
+        ],
+      ),
     ),
   );
 
@@ -206,7 +231,7 @@ class _WelcomePageState extends State<WelcomePage>
     height: 250,
     child: AnimatedBuilder(
       animation: Listenable.merge([_loop, _entry]),
-      builder: (_, __) {
+      builder: (_, _) {
         final entry = Curves.elasticOut.transform(
           Interval(0, .6).transform(_entry.value),
         );
@@ -259,7 +284,7 @@ class _WelcomePageState extends State<WelcomePage>
                     'assets/img/logo_tintaku.png',
                     fit: BoxFit.contain,
                     alignment: Alignment.center,
-                    errorBuilder: (_, __, ___) => const Icon(
+                    errorBuilder: (_, _, _) => const Icon(
                       Icons.water_drop_rounded,
                       color: TintaColors.blue,
                       size: 54,
@@ -291,7 +316,7 @@ class _WelcomePageState extends State<WelcomePage>
 
   Widget _progressBlock() => AnimatedBuilder(
     animation: _progress,
-    builder: (_, __) {
+    builder: (_, _) {
       final v = Curves.easeInOutCubic.transform(_progress.value);
       return SizedBox(
         width: 230,

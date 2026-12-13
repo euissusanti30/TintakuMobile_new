@@ -14,7 +14,7 @@ class _FavoritPageState extends State<FavoritPage> {
   void _addToCart(Map<String,dynamic> p){
     final i=globalCartItems.indexWhere((e)=>e['nama']==p['nama']);
     if(i>=0){globalCartItems[i]['jumlah']++;globalCartItems[i]['dipilih']=true;}
-    else{globalCartItems.add({'nama':p['nama'],'gambar':p['gambar'],'harga':p['harga'],'jumlah':1,'dipilih':true});}
+    else{globalCartItems.add({'product_id': p['product_id'], 'nama':p['nama'],'gambar':p['gambar'],'harga':p['harga'],'jumlah':1,'dipilih':true});}
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ditambahkan ke keranjang.')));
   }
   // Menampilkan daftar favorit dan aksi tambah/hapus.
@@ -25,11 +25,11 @@ class _FavoritPageState extends State<FavoritPage> {
     child:globalFavorites.isEmpty?tintaEmpty(Icons.favorite_border_rounded,'Belum ada favorit','Tekan ikon hati pada produk untuk menyimpannya.') : ListView.separated(
       padding:const EdgeInsets.fromLTRB(18,6,18,22),
       itemCount:globalFavorites.length,
-      separatorBuilder:(_,__)=>const SizedBox(height:10),
+      separatorBuilder:(_,_)=>const SizedBox(height:10),
       itemBuilder:(context,i){
         final p=globalFavorites[i];
         return TintaCard(child:Row(children:[
-          Container(width:78,height:82,padding:const EdgeInsets.all(6),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(14)),child:Image.asset(p['gambar'],fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
+          Container(width:78,height:82,padding:const EdgeInsets.all(6),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(14)),child:Image.asset(p['gambar'],fit:BoxFit.contain,errorBuilder:(_,_,_)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
           const SizedBox(width:12),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(p['nama'],maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),

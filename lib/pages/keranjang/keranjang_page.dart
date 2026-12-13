@@ -1,8 +1,9 @@
 // Mengelola isi keranjang, jumlah barang, dan ringkasan harga.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../widgets/custom_bottom_nav.dart';
+import '../../providers/auth_provider.dart';
 import '../../models/favorite_store.dart';
 import '../checkout/checkout_page.dart';
 import '../login/login_page.dart';
@@ -86,7 +87,8 @@ class _KeranjangPageState extends State<KeranjangPage> {
   }
 
   void _checkout() {
-    if (!isLoggedIn) {
+    final authProvider = context.read<AuthProvider>();
+    if (!authProvider.isLoggedIn) {
       _snack('Login terlebih dahulu untuk checkout.');
       Navigator.push(
         context,
@@ -185,13 +187,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
     title: 'Keranjang',
     subtitle: '${globalCartItems.length} produk di keranjang',
     extendBody: true,
-    bottomNavigationBar: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (globalCartItems.isNotEmpty) _bottomBar(),
-        const CustomBottomNav(selectedIndex: 1),
-      ],
-    ),
+    bottomNavigationBar: globalCartItems.isNotEmpty ? _bottomBar() : null,
     actions: [
       if (globalCartItems.isNotEmpty)
         TextButton(
@@ -297,7 +293,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
               ),
               duration: const Duration(milliseconds: 500),
               curve: Curves.easeOutCubic,
-              builder: (_, v, __) => LinearProgressIndicator(
+              builder: (_, v, _) => LinearProgressIndicator(
                 value: v,
                 minHeight: 7,
                 backgroundColor: color.withValues(alpha: .15),
@@ -382,7 +378,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
               child: Image.asset(
                 e['gambar'],
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(
+                errorBuilder: (_, _, _) => const Icon(
                   Icons.inventory_2_outlined,
                   color: TintaColors.blue,
                 ),

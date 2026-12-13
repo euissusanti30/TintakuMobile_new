@@ -1,7 +1,6 @@
 // Menampilkan riwayat pesanan dengan filter dan pengurutan.
 import 'package:flutter/material.dart';
 import '../../core/tintaku_ui.dart';
-import '../../widgets/custom_bottom_nav.dart';
 import '../../models/order.dart';
 import 'order_detail_page.dart';
 import 'order_actions.dart';
@@ -242,7 +241,6 @@ class _RiwayatPageState extends State<RiwayatPage> {
     title: 'Riwayat Pesanan',
     subtitle: 'Pantau status pembelianmu',
     extendBody: true,
-    bottomNavigationBar: const CustomBottomNav(selectedIndex: 3),
     child: AnimatedBuilder(
       animation: OrderRepository(),
       builder: (context, _) {
@@ -558,7 +556,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
         itemCount: shown.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 14),
+        separatorBuilder: (_, _) => const SizedBox(height: 14),
         itemBuilder: (context, i) {
           final delay = i > 6 ? 6 : i;
           return TweenAnimationBuilder<double>(
@@ -686,7 +684,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                         child: Image.asset(
                           firstImage,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
+                          errorBuilder: (_, _, _) => const Icon(
                             Icons.inventory_2_outlined,
                             color: TintaColors.blue,
                           ),

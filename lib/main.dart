@@ -1,11 +1,33 @@
 // Titik masuk aplikasi utama untuk pengguna TintaKu.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'pages/welcome/welcome_page.dart';
+import 'pages/customer/customer_login_page.dart';
+import 'pages/customer/customer_register_page.dart';
+import 'pages/customer/order_history_page.dart';
+import 'pages/customer/order_detail_page.dart';
+import 'pages/customer/customer_shell.dart';
 import 'core/tintaku_ui.dart';
+import 'package:provider/provider.dart';
+import 'providers/auth_provider.dart';
+import 'providers/customer_provider.dart';
 
-void main() {
+void main() async {
+  // Initialize Flutter bindings
   WidgetsFlutterBinding.ensureInitialized();
+  
+  // Load environment variables from .env file
+  await dotenv.load(fileName: '.env');
+  
+  // Initialize Supabase with credentials from .env
+  await Supabase.initialize(
+    url: dotenv.env['SUPABASE_URL']!,
+    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    debug: false,
+  );
+  
   runApp(const MyApp());
 }
 
@@ -15,9 +37,14 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = GoogleFonts.poppinsTextTheme();
-    return MaterialApp(
-      title: 'TintaKu',
-      debugShowCheckedModeBanner: false,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => CustomerProvider()),
+      ],
+      child: MaterialApp(
+        title: 'TintaKu',
+        debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
         pageTransitionsTheme: tintaPageTransitionsTheme,
@@ -32,6 +59,24 @@ class MyApp extends StatelessWidget {
         snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
       ),
       home: const WelcomePage(),
+      routes: {
+        '/beranda': (context) => const CustomerShell(),
+        '/customer-login': (context) => const CustomerLoginPage(),
+        '/customer-register': (context) => const CustomerRegisterPage(),
+        '/order-history': (context) => const OrderHistoryPage(),
+      },
+      onGenerateRoute: (settings) {
+        if (settings.name == '/order-detail') {
+          final orderId = settings.arguments as String?;
+          if (orderId != null) {
+            return MaterialPageRoute(
+              builder: (context) => OrderDetailPage(orderId: orderId),
+            );
+          }
+        }
+        return null;
+      },
+      ),
     );
   }
 }

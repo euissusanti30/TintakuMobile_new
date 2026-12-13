@@ -1,9 +1,9 @@
 // Katalog produk dengan pencarian, filter, dan pengurutan.
 import 'package:flutter/material.dart';
 import '../../core/tintaku_ui.dart';
-import '../../admin/admin_store.dart';
+import '../../services/supabase_service.dart';
+import '../../models/product_model.dart';
 import '../../models/favorite_store.dart';
-import '../../widgets/custom_bottom_nav.dart';
 import '../../widgets/favorite_button.dart';
 import '../detail/detail_page.dart';
 
@@ -46,6 +46,9 @@ class _ProdukPageState extends State<ProdukPage>
     childAspectRatio: .68,
   );
 
+  final SupabaseService _supabaseService = SupabaseService();
+  List<Product> _supabaseProducts = [];
+
   late int selectedCategory;
   late final TextEditingController searchController;
   late final AnimationController _pulse;
@@ -63,15 +66,15 @@ class _ProdukPageState extends State<ProdukPage>
   Color get _dark => Color.lerp(_base, Colors.black, .35)!;
   Color get _light => Color.lerp(_base, Colors.white, .3)!;
 
-  List<Map<String, dynamic>> get products => AdminStore.instance.products
-      .where((p) => p['active'] == true)
+  List<Map<String, dynamic>> get products => _supabaseProducts
       .map<Map<String, dynamic>>(
         (p) => {
-          'name': p['name'] as String,
-          'image': p['image'] as String,
-          'rawPrice': p['price'] as int,
-          'price': tintaRupiah(p['price'] as int),
-          'brand': p['brand'] as String,
+          'id': p.id,
+          'name': p.name,
+          'image': p.imageUrl ?? '',
+          'rawPrice': p.price.toInt(),
+          'price': tintaRupiah(p.price.toInt()),
+          'brand': p.category,
         },
       )
       .toList();
@@ -142,11 +145,29 @@ class _ProdukPageState extends State<ProdukPage>
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
     _catalogHeaderOpacity = ValueNotifier<double>(1);
-    _catalogScrollController = ScrollController()
-      ..addListener(_updateCatalogHeaderOpacity);
-    Future.delayed(const Duration(milliseconds: 700), () {
+    _catalogScrollController = ScrollController();
+    _catalogScrollController.addListener(_updateCatalogHeaderOpacity);
+    
+    _fetchProductsFromSupabase();
+  }
+
+  // Fungsi untuk mengambil data produk dari Supabase untuk halaman utama
+  Future<void> _fetchProductsFromSupabase() async {
+    setState(() => isLoading = true);
+    try {
+      final list = await _supabaseService.getAllProducts();
+      setState(() {
+        _supabaseProducts = list;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memuat produk: $e')),
+        );
+      }
+    } finally {
       if (mounted) setState(() => isLoading = false);
-    });
+    }
   }
 
   void _updateCatalogHeaderOpacity() {
@@ -175,6 +196,7 @@ class _ProdukPageState extends State<ProdukPage>
       context,
       MaterialPageRoute<void>(
         builder: (_) => DetailPage(
+          productId: p['id']?.toString(),
           namaProduk: p['name'] as String,
           harga: p['price'] as String,
           gambar: p['image'] as String,
@@ -330,13 +352,13 @@ class _ProdukPageState extends State<ProdukPage>
                       .clamp(1, 100)
                       .toInt(),
                   activeColor: _base,
-                  inactiveColor: _base.withOpacity(.15),
+                  inactiveColor: _base.withValues(alpha: .15),
                   onChanged: (v) => setSheet(() => tempRange = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: tempFav,
-                  activeColor: _base,
+                  activeThumbColor: _base,
                   onChanged: (v) => setSheet(() => tempFav = v),
                   title: const Text(
                     'Hanya favorit',
@@ -382,7 +404,7 @@ class _ProdukPageState extends State<ProdukPage>
       borderRadius: BorderRadius.circular(16),
       boxShadow: [
         BoxShadow(
-          color: _base.withOpacity(.4),
+          color: _base.withValues(alpha: .4),
           blurRadius: 18,
           offset: const Offset(0, 8),
         ),
@@ -412,7 +434,7 @@ class _ProdukPageState extends State<ProdukPage>
     height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      color: Colors.white.withOpacity(opacity),
+      color: Colors.white.withValues(alpha: opacity),
     ),
   );
 
@@ -431,9 +453,9 @@ class _ProdukPageState extends State<ProdukPage>
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(active ? .95 : .18),
+            color: Colors.white.withValues(alpha: active ? .95 : .18),
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withOpacity(.28)),
+            border: Border.all(color: Colors.white.withValues(alpha: .28)),
           ),
           child: Icon(icon, size: 20, color: active ? _base : Colors.white),
         ),
@@ -471,7 +493,7 @@ class _ProdukPageState extends State<ProdukPage>
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: c[0].withOpacity(.4),
+            color: c[0].withValues(alpha: .4),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -496,6 +518,7 @@ class _ProdukPageState extends State<ProdukPage>
       nama: name,
       gambar: product['image'] as String,
       harga: product['rawPrice'] as int,
+      productId: product['id']?.toString(),
       size: size * .55,
       buttonSize: size,
       inactiveColor: Colors.grey.shade500,
@@ -503,7 +526,7 @@ class _ProdukPageState extends State<ProdukPage>
       activeBackgroundColor: Colors.white,
       boxShadow: [
         BoxShadow(
-          color: (fav ? const Color(0xFFEF4444) : Colors.black).withOpacity(
+          color: (fav ? const Color(0xFFEF4444) : Colors.black).withValues(alpha: 
             .18,
           ),
           blurRadius: 10,
@@ -538,13 +561,13 @@ class _ProdukPageState extends State<ProdukPage>
       return Image.network(
         src,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => fallback,
+        errorBuilder: (_, _, _) => fallback,
       );
     }
     return Image.asset(
       src,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => fallback,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 
@@ -555,12 +578,12 @@ class _ProdukPageState extends State<ProdukPage>
 
   List<BoxShadow> get _cardShadow => [
     BoxShadow(
-      color: _base.withOpacity(.14),
+      color: _base.withValues(alpha: .14),
       blurRadius: 22,
       offset: const Offset(0, 10),
     ),
     BoxShadow(
-      color: Colors.black.withOpacity(.04),
+      color: Colors.black.withValues(alpha: .04),
       blurRadius: 6,
       offset: const Offset(0, 2),
     ),
@@ -580,7 +603,7 @@ class _ProdukPageState extends State<ProdukPage>
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: _base.withOpacity(.38),
+            color: _base.withValues(alpha: .38),
             blurRadius: 26,
             offset: const Offset(0, 12),
           ),
@@ -616,7 +639,7 @@ class _ProdukPageState extends State<ProdukPage>
                               Text(
                                 '$total produk tersedia',
                                 style: TextStyle(
-                                  color: Colors.white.withOpacity(.8),
+                                  color: Colors.white.withValues(alpha: .8),
                                   fontSize: 12.5,
                                 ),
                               ),
@@ -651,7 +674,7 @@ class _ProdukPageState extends State<ProdukPage>
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(.14),
+                                  color: Colors.black.withValues(alpha: .14),
                                   blurRadius: 16,
                                   offset: const Offset(0, 6),
                                 ),
@@ -711,7 +734,7 @@ class _ProdukPageState extends State<ProdukPage>
                                   borderRadius: BorderRadius.circular(16),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(.14),
+                                      color: Colors.black.withValues(alpha: .14),
                                       blurRadius: 16,
                                       offset: const Offset(0, 6),
                                     ),
@@ -784,8 +807,8 @@ class _ProdukPageState extends State<ProdukPage>
             boxShadow: [
               BoxShadow(
                 color: sel
-                    ? c[0].withOpacity(.4)
-                    : Colors.black.withOpacity(.04),
+                    ? c[0].withValues(alpha: .4)
+                    : Colors.black.withValues(alpha: .04),
                 blurRadius: sel ? 14 : 8,
                 offset: Offset(0, sel ? 6 : 3),
               ),
@@ -819,7 +842,7 @@ class _ProdukPageState extends State<ProdukPage>
     margin: const EdgeInsets.only(right: 8),
     padding: const EdgeInsets.only(left: 10, right: 4, top: 4, bottom: 4),
     decoration: BoxDecoration(
-      color: _base.withOpacity(.10),
+      color: _base.withValues(alpha: .10),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
@@ -953,7 +976,7 @@ class _ProdukPageState extends State<ProdukPage>
                           borderRadius: BorderRadius.circular(11),
                           boxShadow: [
                             BoxShadow(
-                              color: _base.withOpacity(.4),
+                              color: _base.withValues(alpha: .4),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),
@@ -1052,7 +1075,7 @@ class _ProdukPageState extends State<ProdukPage>
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         sliver: SliverGrid(
           gridDelegate: _gridDelegate,
-          delegate: SliverChildBuilderDelegate((_, __) {
+          delegate: SliverChildBuilderDelegate((_, _) {
             return Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -1103,7 +1126,7 @@ class _ProdukPageState extends State<ProdukPage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [_base.withOpacity(.12), _light.withOpacity(.28)],
+                colors: [_base.withValues(alpha: .12), _light.withValues(alpha: .28)],
               ),
             ),
             child: Icon(Icons.search_off_rounded, size: 44, color: _base),
@@ -1184,12 +1207,10 @@ class _ProdukPageState extends State<ProdukPage>
     return Scaffold(
       backgroundColor: const Color(0xFFF4F6FB),
       extendBody: true,
-      bottomNavigationBar: const CustomBottomNav(selectedIndex: 2),
       body: RefreshIndicator(
         color: _base,
         onRefresh: () async {
-          await Future.delayed(const Duration(milliseconds: 700));
-          if (mounted) setState(() {});
+          await _fetchProductsFromSupabase();
         },
         child: CustomScrollView(
           controller: _catalogScrollController,

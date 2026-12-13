@@ -70,7 +70,7 @@ class TintaProductCard extends StatelessWidget {
                 child: Image.asset(
                   image,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.inventory_2_outlined, color: TintaColors.blue, size: 42)),
+                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.inventory_2_outlined, color: TintaColors.blue, size: 42)),
                 ),
               ),
             ),

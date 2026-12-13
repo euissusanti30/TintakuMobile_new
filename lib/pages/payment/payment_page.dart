@@ -2,10 +2,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../widgets/custom_bottom_nav.dart';
 import '../../admin/admin_store.dart';
 import '../../models/order.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/customer_provider.dart';
 import '../keranjang/keranjang_page.dart';
 import '../login/login_page.dart';
 import '../success/success_page.dart';
@@ -204,7 +206,8 @@ class _PaymentPageState extends State<PaymentPage> {
   // ---------- LOGIC (tidak diubah) ----------
   void _pay() {
     if (selectedMethod.isEmpty) return;
-    if (!isLoggedIn) {
+    final authProvider = context.read<AuthProvider>();
+    if (!authProvider.isLoggedIn) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -226,12 +229,13 @@ class _PaymentPageState extends State<PaymentPage> {
           : Map<String, String>.from(widget.deliveryAddress!),
     );
     OrderRepository().addOrder(order);
+    final customerProvider = context.read<CustomerProvider>();
     final firstItem = widget.orderItems.first;
     AdminStore.instance.addOrder({
       'id': order.id,
       'date':
           '${order.date.day.toString().padLeft(2, '0')} ${order.date.month}/${order.date.year}',
-      'customer': isLoggedIn ? loggedInName : 'Pelanggan',
+      'customer': authProvider.isLoggedIn ? (customerProvider.customer?.nama ?? 'Pelanggan') : 'Pelanggan',
       'product': firstItem['nama'],
       'image': firstItem['gambar'],
       'qty': order.totalBarang,
@@ -371,6 +375,7 @@ class _PaymentPageState extends State<PaymentPage> {
     return TintaPage(
       title: 'Pembayaran',
       subtitle: 'Pilih metode pembayaran yang tersedia',
+      bottomNavigationBar: _bottomBar(),
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 6, 18, 130),
@@ -389,7 +394,6 @@ class _PaymentPageState extends State<PaymentPage> {
           child: sections[i],
         ),
       ),
-      bottomNavigationBar: _bottomBar(),
     );
   }
 
@@ -722,13 +726,13 @@ class _PaymentPageState extends State<PaymentPage> {
       img = Image.network(
         s,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback,
+        errorBuilder: (_, _, _) => fallback,
       );
     } else if (s.isNotEmpty) {
       img = Image.asset(
         s,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => fallback,
+        errorBuilder: (_, _, _) => fallback,
       );
     }
     return Container(
@@ -1403,7 +1407,7 @@ class _MethodLogo extends StatelessWidget {
         : Image.asset(
             m.asset!,
             fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => _fallback(),
+            errorBuilder: (_, _, _) => _fallback(),
           ),
   );
 }

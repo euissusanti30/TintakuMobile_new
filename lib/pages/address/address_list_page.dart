@@ -32,8 +32,9 @@ class _AddressListPageState extends State<AddressListPage> {
     title:'Alamat Pengiriman',
     subtitle:widget.selectMode?'Pilih alamat tujuan pesanan':'Kelola alamat yang tersimpan',
     actions:[IconButton(onPressed:()=>_form(),icon:const Icon(Icons.add_rounded,color:TintaColors.blue))],
+    floatingActionButton:FloatingActionButton.extended(onPressed:()=>_form(),backgroundColor:TintaColors.blue,foregroundColor:Colors.white,icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Tambah Alamat')),
     child:globalAddresses.isEmpty?tintaEmpty(Icons.location_on_outlined,'Belum ada alamat','Tambahkan alamat agar proses checkout lebih cepat.') : ListView.separated(
-      padding:const EdgeInsets.fromLTRB(18,6,18,24),itemCount:globalAddresses.length,separatorBuilder:(_,__)=>const SizedBox(height:10),
+      padding:const EdgeInsets.fromLTRB(18,6,18,24),itemCount:globalAddresses.length,separatorBuilder:(_,_)=>const SizedBox(height:10),
       itemBuilder:(context,i){
         final a=globalAddresses[i];final selected=globalSelectedAddress==i;
         return InkWell(onTap:()=>widget.selectMode?Navigator.pop(context,i):_form(index:i),borderRadius:BorderRadius.circular(20),child:TintaCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -45,6 +46,5 @@ class _AddressListPageState extends State<AddressListPage> {
         ])));
       },
     ),
-    floatingActionButton:FloatingActionButton.extended(onPressed:()=>_form(),backgroundColor:TintaColors.blue,foregroundColor:Colors.white,icon:const Icon(Icons.add_location_alt_outlined),label:const Text('Tambah Alamat')),
   );
 }

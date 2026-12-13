@@ -476,7 +476,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),
           itemCount: history.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (_, i) {
             final h = history[i];
             return GestureDetector(
@@ -825,7 +825,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                 child: Image.asset(
                   p['image']!,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const Icon(
+                  errorBuilder: (_, _, _) => const Icon(
                     Icons.inventory_2_outlined,
                     color: TintaColors.blue,
                     size: 38,

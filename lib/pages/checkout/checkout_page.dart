@@ -1,14 +1,16 @@
 // Mengatur alamat, pengiriman, dan ringkasan sebelum pesanan dibuat.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../widgets/custom_bottom_nav.dart';
+import '../../providers/auth_provider.dart';
 import '../../models/address_store.dart';
 import '../address/add_edit_address_page.dart';
 import '../address/address_list_page.dart';
 import '../payment/payment_page.dart';
 import '../login/login_page.dart';
 import '../keranjang/keranjang_page.dart';
+import '../../services/order_service.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -90,12 +92,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
   // ---------- styling helpers ----------
   static List<BoxShadow> get _shadow => [
     BoxShadow(
-      color: TintaColors.blue.withOpacity(.08),
+      color: TintaColors.blue.withValues(alpha: .08),
       blurRadius: 22,
       offset: const Offset(0, 10),
     ),
     BoxShadow(
-      color: Colors.black.withOpacity(.04),
+      color: Colors.black.withValues(alpha: .04),
       blurRadius: 6,
       offset: const Offset(0, 2),
     ),
@@ -181,7 +183,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   // ---------- build ----------
   @override
   Widget build(BuildContext context) {
-    if (!isLoggedIn) return _loginRequired();
+    final authProvider = context.watch<AuthProvider>();
+    if (!authProvider.isLoggedIn) return _loginRequired();
 
     final sections = <Widget>[
       _stepper(),
@@ -230,6 +233,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return TintaPage(
       title: 'Checkout',
       subtitle: 'Periksa pesanan sebelum pembayaran',
+      floatingActionButton: null,
+      bottomNavigationBar: _bottomBar(),
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(18, 6, 18, 130),
@@ -248,8 +253,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
           child: sections[i],
         ),
       ),
-      floatingActionButton: null,
-      bottomNavigationBar: _bottomBar(),
     );
   }
 
@@ -512,7 +515,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: TintaColors.blue.withOpacity(.1),
+                    color: TintaColors.blue.withValues(alpha: .1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(icon, size: 16, color: TintaColors.blue),
@@ -547,7 +550,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: TintaColors.blue.withOpacity(.1),
+                        color: TintaColors.blue.withValues(alpha: .1),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -598,7 +601,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           borderRadius: BorderRadius.circular(4),
           gradient: done
               ? LinearGradient(
-                  colors: [TintaColors.blue, TintaColors.blue.withOpacity(.75)],
+                  colors: [TintaColors.blue, TintaColors.blue.withValues(alpha: .75)],
                 )
               : null,
           color: done ? null : TintaColors.line,
@@ -621,7 +624,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: TintaColors.blue.withOpacity(.1),
+                  color: TintaColors.blue.withValues(alpha: .1),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
@@ -676,7 +679,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [TintaColors.blue, TintaColors.blue.withOpacity(.4)],
+                  colors: [TintaColors.blue, TintaColors.blue.withValues(alpha: .4)],
                 ),
               ),
             ),
@@ -690,7 +693,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: TintaColors.blue.withOpacity(.1),
+                        color: TintaColors.blue.withValues(alpha: .1),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
@@ -723,7 +726,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _green.withOpacity(.12),
+                                  color: _green.withValues(alpha: .12),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: const Text(
@@ -787,7 +790,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         children: [
           for (int i = 0; i < items.length; i++) ...[
             if (i > 0)
-              Divider(height: 1, color: TintaColors.line.withOpacity(.8)),
+              Divider(height: 1, color: TintaColors.line.withValues(alpha: .8)),
             _productRow(items[i]),
           ],
         ],
@@ -806,12 +809,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
           decoration: BoxDecoration(
             color: TintaColors.canvas,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: TintaColors.line.withOpacity(.7)),
+            border: Border.all(color: TintaColors.line.withValues(alpha: .7)),
           ),
           child: Image.asset(
             e['gambar'],
             fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) =>
+            errorBuilder: (_, _, _) =>
                 const Icon(Icons.inventory_2_outlined),
           ),
         ),
@@ -894,7 +897,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: sel ? TintaColors.blue.withOpacity(.05) : Colors.white,
+          color: sel ? TintaColors.blue.withValues(alpha: .05) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: sel ? TintaColors.blue : TintaColors.line,
@@ -904,7 +907,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
               ? _shadow
               : [
                   BoxShadow(
-                    color: Colors.black.withOpacity(.03),
+                    color: Colors.black.withValues(alpha: .03),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -918,7 +921,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
               decoration: BoxDecoration(
                 color: sel
                     ? TintaColors.blue
-                    : TintaColors.blue.withOpacity(.1),
+                    : TintaColors.blue.withValues(alpha: .1),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Icon(
@@ -952,7 +955,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.orange.withOpacity(.14),
+                            color: Colors.orange.withValues(alpha: .14),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -1025,13 +1028,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [_green.withOpacity(.12), _green.withOpacity(.04)],
+            colors: [_green.withValues(alpha: .12), _green.withValues(alpha: .04)],
           ),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _green.withOpacity(.4)),
+          border: Border.all(color: _green.withValues(alpha: .4)),
           boxShadow: [
             BoxShadow(
-              color: _green.withOpacity(.1),
+              color: _green.withValues(alpha: .1),
               blurRadius: 16,
               offset: const Offset(0, 6),
             ),
@@ -1155,8 +1158,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: TintaColors.blue.withOpacity(.3)),
-                    color: TintaColors.blue.withOpacity(.04),
+                    border: Border.all(color: TintaColors.blue.withValues(alpha: .3)),
+                    color: TintaColors.blue.withValues(alpha: .04),
                   ),
                   child: Row(
                     children: [
@@ -1233,7 +1236,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       duration: const Duration(milliseconds: 220),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _protection ? TintaColors.blue.withOpacity(.05) : Colors.white,
+        color: _protection ? TintaColors.blue.withValues(alpha: .05) : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: _protection ? TintaColors.blue : Colors.transparent,
@@ -1247,7 +1250,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: TintaColors.blue.withOpacity(.1),
+              color: TintaColors.blue.withValues(alpha: .1),
               borderRadius: BorderRadius.circular(13),
             ),
             child: const Icon(Icons.shield_outlined, color: TintaColors.blue),
@@ -1275,7 +1278,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           ),
           Switch.adaptive(
             value: _protection,
-            activeColor: TintaColors.blue,
+            activeThumbColor: TintaColors.blue,
             onChanged: (v) => setState(() => _protection = v),
           ),
         ],
@@ -1298,7 +1301,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Divider(height: 1, color: TintaColors.line.withOpacity(.9)),
+          child: Divider(height: 1, color: TintaColors.line.withValues(alpha: .9)),
         ),
         _summary('Total Pembayaran', tintaRupiah(total), bold: true),
         if (discount > 0) ...[
@@ -1307,7 +1310,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: _green.withOpacity(.1),
+              color: _green.withValues(alpha: .1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -1397,7 +1400,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(.09),
+            color: Colors.black.withValues(alpha: .09),
             blurRadius: 24,
             offset: const Offset(0, -6),
           ),
@@ -1480,19 +1483,48 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       icon: Icons.arrow_forward_rounded,
                       onPressed: !canPay
                           ? null
-                          : () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PaymentPage(
-                                  orderItems: items,
+                          : () async {
+                              // Buat pesanan ke database sebelum pembayaran
+                              try {
+                                final orderService = OrderService();
+                                final shippingAddressStr = address != null ? formatFullAddress(address!) : 'Alamat default';
+                                
+                                final orderItemsData = items.map((e) {
+                                  return {
+                                    'product_id': e['product_id'],
+                                    'product_name': e['nama'],
+                                    'quantity': e['jumlah'] ?? 1,
+                                    'unit_price': e['harga'] ?? 0,
+                                  };
+                                }).toList();
+
+                                await orderService.createOrder(
                                   totalAmount: total,
-                                  kurir: courier,
-                                  ongkir: shipping,
-                                  diskon: discount,
-                                  deliveryAddress: address,
-                                ),
-                              ),
-                            ),
+                                  shippingAddress: shippingAddressStr,
+                                  paymentMethod: 'Midtrans / Transfer',
+                                  items: orderItemsData,
+                                );
+
+                                if (!mounted) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PaymentPage(
+                                      orderItems: items,
+                                      totalAmount: total,
+                                      kurir: courier,
+                                      ongkir: shipping,
+                                      diskon: discount,
+                                      deliveryAddress: address,
+                                    ),
+                                  ),
+                                );
+                              } catch (e) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Gagal membuat pesanan: $e'), backgroundColor: Colors.red),
+                                );
+                              }
+                            },
                     ),
                   ),
                 ],
@@ -1528,7 +1560,7 @@ class _StepItem extends StatelessWidget {
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: TintaColors.blue.withOpacity(.35),
+                    color: TintaColors.blue.withValues(alpha: .35),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),
@@ -1575,7 +1607,7 @@ class _TrustItem extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: TintaColors.blue.withOpacity(.1),
+              color: TintaColors.blue.withValues(alpha: .1),
               blurRadius: 14,
               offset: const Offset(0, 5),
             ),

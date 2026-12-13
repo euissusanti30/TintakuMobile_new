@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/tintaku_ui.dart';
 import '../../models/order.dart';
-import '../beranda/beranda_page.dart';
+import '../customer/customer_shell.dart';
 import '../riwayat/order_detail_page.dart';
 
 class SuccessPage extends StatefulWidget {
@@ -150,7 +150,7 @@ class _SuccessPageState extends State<SuccessPage>
             child: IgnorePointer(
               child: AnimatedBuilder(
                 animation: _confetti,
-                builder: (_, __) => CustomPaint(
+                builder: (_, _) => CustomPaint(
                   painter: _ConfettiPainter(_particles, _confetti.value),
                 ),
               ),
@@ -224,7 +224,7 @@ class _SuccessPageState extends State<SuccessPage>
                               onPressed: () => Navigator.pushAndRemoveUntil(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const BerandaPage(),
+                                  builder: (_) => const CustomerShell(),
                                 ),
                                 (r) => false,
                               ),
@@ -266,7 +266,7 @@ class _SuccessPageState extends State<SuccessPage>
             tween: Tween(begin: .4, end: 1),
             duration: Duration(milliseconds: s > 160 ? 900 : 700),
             curve: Curves.easeOutBack,
-            builder: (_, v, __) => Container(
+            builder: (_, v, _) => Container(
               width: s * v,
               height: s * v,
               decoration: BoxDecoration(

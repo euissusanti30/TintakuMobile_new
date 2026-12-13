@@ -12,12 +12,13 @@ bool toggleFavorite({
   required String nama,
   required String gambar,
   required int harga,
+  String? productId,
 }) {
   final index = globalFavorites.indexWhere((f) => f['nama'] == nama);
   if (index != -1) {
     globalFavorites.removeAt(index);
     return false;
   }
-  globalFavorites.add({'nama': nama, 'gambar': gambar, 'harga': harga});
+  globalFavorites.add({'product_id': productId, 'nama': nama, 'gambar': gambar, 'harga': harga});
   return true;
 }

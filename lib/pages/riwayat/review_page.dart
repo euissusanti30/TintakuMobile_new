@@ -40,7 +40,7 @@ class _ReviewPageState extends State<ReviewPage> {
   @override
   Widget build(BuildContext context)=>TintaPage(title:editing?'Ubah Ulasan':'Beri Ulasan',subtitle:'Bagikan pengalaman belanjamu',child:ListView(padding:const EdgeInsets.fromLTRB(18,8,18,26),children:[
     TintaCard(child:Row(children:[
-      Container(width:62,height:64,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(12)),child:Image.asset(widget.order.orderItems.first['gambar']??'',fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
+      Container(width:62,height:64,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(12)),child:Image.asset(widget.order.orderItems.first['gambar']??'',fit:BoxFit.contain,errorBuilder:(_,_,_)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
       const SizedBox(width:12),
       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.order.orderItems.first['nama']??'',style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),Text(widget.order.id,style:const TextStyle(color:TintaColors.muted,fontSize:10))])),
     ])),

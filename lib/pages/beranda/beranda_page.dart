@@ -2,18 +2,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../admin/admin_store.dart';
-import '../../widgets/custom_bottom_nav.dart';
+import '../../services/supabase_service.dart';
+import '../../models/product_model.dart';
 import '../../widgets/tinta_product_card.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/customer_provider.dart';
 import '../produk/produk_page.dart';
 import '../detail/detail_page.dart';
 import '../keranjang/keranjang_page.dart';
 import '../chat/chat_page.dart';
 import '../login/login_page.dart';
 import '../notifikasi/notifikasi_page.dart';
-import '../registrasi/registrasi_page.dart';
 import '../smart_ink_finder/smart_ink_finder_page.dart';
+import '../admin/admin_login_page.dart';
 
 class BerandaPage extends StatefulWidget {
   const BerandaPage({super.key});
@@ -22,6 +25,10 @@ class BerandaPage extends StatefulWidget {
 }
 
 class _BerandaPageState extends State<BerandaPage> {
+  // ───────────── Service ─────────────
+  final SupabaseService _supabaseService = SupabaseService();
+  List<Product> _supabaseProducts = [];
+
   // ───────────── Data member (sementara statis) ─────────────
   // TODO: hubungkan dengan data member/poin asli.
   static const bool _showMemberBar = true;
@@ -64,14 +71,15 @@ class _BerandaPageState extends State<BerandaPage> {
     ('Printer', Icons.print_rounded, 'printer', Color(0xFFFF8A00)),
   ];
 
-  List<Map<String, String>> get products => AdminStore.instance.products
-      .where((p) => p['active'] == true)
+  // Fungsi untuk mengambil 8 produk terbaru dari Supabase untuk halaman beranda
+  List<Map<String, String>> get products => _supabaseProducts
       .take(8)
       .map(
         (p) => {
-          'name': p['name'] as String,
-          'image': p['image'] as String,
-          'price': tintaRupiah(p['price'] as int),
+          'id': p.id,
+           'name': p.name,
+          'image': p.imageUrl ?? '',
+          'price': tintaRupiah(p.price.toInt()),
         },
       )
       .toList();
@@ -93,6 +101,27 @@ class _BerandaPageState extends State<BerandaPage> {
         curve: Curves.easeOutCubic,
       );
     });
+    
+    // Fungsi untuk mengambil data produk dari Supabase saat halaman dimuat
+    _fetchProductsFromSupabase();
+  }
+
+  // Fungsi untuk fetch produk dari Supabase
+  Future<void> _fetchProductsFromSupabase() async {
+    try {
+      final list = await _supabaseService.getAllProducts();
+      if (mounted) {
+        setState(() {
+          _supabaseProducts = list;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memuat produk: $e')),
+        );
+      }
+    }
   }
 
   // Flash sale berakhir tiap tengah malam
@@ -217,7 +246,7 @@ class _BerandaPageState extends State<BerandaPage> {
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
                       itemCount: flash.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
                       itemBuilder: (_, i) {
                         final p = flash[i];
                         return SizedBox(
@@ -229,6 +258,7 @@ class _BerandaPageState extends State<BerandaPage> {
                                   p['name']!,
                                   p['image']!,
                                   p['price']!,
+                                  p['id'],
                                 ),
                               ),
                               Positioned(
@@ -290,7 +320,7 @@ class _BerandaPageState extends State<BerandaPage> {
                   sliver: SliverGrid(
                     delegate: SliverChildBuilderDelegate((context, i) {
                       final p = grid[i];
-                      return _productCard(p['name']!, p['image']!, p['price']!);
+                      return _productCard(p['name']!, p['image']!, p['price']!, p['id']);
                     }, childCount: grid.length),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
@@ -304,7 +334,6 @@ class _BerandaPageState extends State<BerandaPage> {
             ],
           ),
         ),
-        bottomNavigationBar: const CustomBottomNav(selectedIndex: 0),
       ),
     );
   }
@@ -424,13 +453,16 @@ class _BerandaPageState extends State<BerandaPage> {
   );
 
   Widget _headerRow() {
-    final name = loggedInName.trim().isNotEmpty
-        ? loggedInName.trim()
-        : 'Pelanggan';
-    final profileImage = isLoggedIn ? loggedInProfileImage : null;
-    final Widget avatarFallback = isLoggedIn
+    // Ambil data dari Provider
+    final authProvider = context.watch<AuthProvider>();
+    final customerProvider = context.watch<CustomerProvider>();
+    
+    final isUserLoggedIn = authProvider.isLoggedIn;
+    final customerName = customerProvider.customerName ?? 'Pelanggan';
+    
+    final Widget avatarFallback = isUserLoggedIn
         ? Text(
-            name.characters.first.toUpperCase(),
+            customerName.characters.first.toUpperCase(),
             style: const TextStyle(
               color: TintaColors.blue,
               fontWeight: FontWeight.w900,
@@ -438,6 +470,7 @@ class _BerandaPageState extends State<BerandaPage> {
             ),
           )
         : const Icon(Icons.person_rounded, color: TintaColors.blue, size: 25);
+    
     return Row(
       children: [
         Container(
@@ -457,10 +490,7 @@ class _BerandaPageState extends State<BerandaPage> {
           ),
           child: CircleAvatar(
             backgroundColor: const Color(0xFFEAF3FF),
-            backgroundImage: profileImage == null
-                ? null
-                : MemoryImage(profileImage),
-            child: profileImage == null ? avatarFallback : null,
+            child: avatarFallback,
           ),
         ),
         Expanded(
@@ -469,7 +499,7 @@ class _BerandaPageState extends State<BerandaPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _greeting,
+                isUserLoggedIn ? '$_greeting, $customerName' : _greeting,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -479,26 +509,51 @@ class _BerandaPageState extends State<BerandaPage> {
                 ),
               ),
               const SizedBox(height: 2),
-              if (isLoggedIn)
-                Text(
-                  name.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                    letterSpacing: .3,
+              if (!isUserLoggedIn)
+                GestureDetector(
+                  onTap: () => _go(const LoginPage()),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .2),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: .4),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Masuk',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            '|',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: .6),
+                            ),
+                          ),
+                        ),
+                        const Text(
+                          'Daftar',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                )
-              else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _authChoice('Masuk', () => _go(const LoginPage())),
-                    const SizedBox(width: 8),
-                    _authChoice('Daftar', () => _go(const RegistrasiPage())),
-                  ],
                 ),
             ],
           ),
@@ -519,28 +574,7 @@ class _BerandaPageState extends State<BerandaPage> {
     );
   }
 
-  Widget _authChoice(String label, VoidCallback onTap) => Material(
-    color: Colors.white.withValues(alpha: .15),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
-      side: BorderSide(color: Colors.white.withValues(alpha: .28)),
-    ),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    ),
-  );
+
 
   Widget _walletCard() => Container(
     decoration: BoxDecoration(
@@ -667,7 +701,7 @@ class _BerandaPageState extends State<BerandaPage> {
                             tween: Tween(begin: 0, end: _poin / _poinTarget),
                             duration: const Duration(milliseconds: 900),
                             curve: Curves.easeOutCubic,
-                            builder: (_, v, __) => LinearProgressIndicator(
+                            builder: (_, v, _) => LinearProgressIndicator(
                               value: v,
                               minHeight: 6,
                               backgroundColor: const Color(0xFFFFE9BF),
@@ -702,15 +736,24 @@ class _BerandaPageState extends State<BerandaPage> {
     children: [
       Row(
         children: [
-          Image.asset(
-            'assets/img/logo_tintaku.png',
-            width: 26,
-            height: 28,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.water_drop_rounded,
-              color: TintaColors.blue,
-              size: 24,
+          GestureDetector(
+            onLongPress: () {
+              // Long press logo untuk akses admin
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const AdminLoginPage()),
+              );
+            },
+            child: Image.asset(
+              'assets/img/logo_tintaku.png',
+              width: 26,
+              height: 28,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.water_drop_rounded,
+                color: TintaColors.blue,
+                size: 24,
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -799,7 +842,7 @@ class _BerandaPageState extends State<BerandaPage> {
                   banners[i],
                   fit: BoxFit.cover,
                   width: double.infinity,
-                  errorBuilder: (_, __, ___) => Container(
+                  errorBuilder: (_, _, _) => Container(
                     color: TintaColors.pale,
                     child: const Center(
                       child: Icon(
@@ -818,7 +861,7 @@ class _BerandaPageState extends State<BerandaPage> {
       const SizedBox(height: 4),
       ValueListenableBuilder<int>(
         valueListenable: _bannerIndex,
-        builder: (_, idx, __) => Row(
+        builder: (_, idx, _) => Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(
             banners.length,
@@ -1093,7 +1136,7 @@ class _BerandaPageState extends State<BerandaPage> {
       const SizedBox(width: 10),
       ValueListenableBuilder<Duration>(
         valueListenable: _remaining,
-        builder: (_, d, __) => Row(
+        builder: (_, d, _) => Row(
           children: [
             _timeBox(_two(d.inHours)),
             _colon(),
@@ -1286,7 +1329,7 @@ class _BerandaPageState extends State<BerandaPage> {
               child: Image.asset(
                 asset,
                 fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Text(
+                errorBuilder: (_, _, _) => Text(
                   name,
                   style: const TextStyle(
                     fontWeight: FontWeight.w900,
@@ -1314,6 +1357,7 @@ class _BerandaPageState extends State<BerandaPage> {
     String name,
     String image,
     String price,
+    String? productId,
   ) => TintaProductCard(
     name: name,
     image: image,
@@ -1325,6 +1369,7 @@ class _BerandaPageState extends State<BerandaPage> {
         : 'HP',
     onTap: () => _go(
       DetailPage(
+        productId: productId,
         namaProduk: name,
         harga: price,
         gambar: image,

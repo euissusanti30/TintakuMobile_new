@@ -2,21 +2,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/tintaku_ui.dart';
-import '../../models/favorite_store.dart';
 import '../../widgets/favorite_button.dart';
 
 import '../keranjang/keranjang_page.dart';
 import '../checkout/checkout_page.dart';
 import '../chat/chat_page.dart';
-import '../login/login_page.dart';
 
 class DetailPage extends StatefulWidget {
+  final String? productId;
   final String namaProduk;
   final String deskripsi;
   final String harga;
   final String gambar;
   const DetailPage({
     super.key,
+    this.productId,
     required this.namaProduk,
     required this.deskripsi,
     required this.harga,
@@ -102,6 +102,7 @@ class _DetailPageState extends State<DetailPage>
       globalCartItems[index]['dipilih'] = true;
     } else {
       globalCartItems.add({
+        'id': widget.productId,
         'nama': nama,
         'gambar': widget.gambar,
         'harga': _price,
@@ -206,7 +207,7 @@ class _DetailPageState extends State<DetailPage>
                 child: Image.asset(
                   widget.gambar,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => const SizedBox(
+                  errorBuilder: (_, _, _) => const SizedBox(
                     height: 240,
                     child: Icon(
                       Icons.inventory_2_outlined,
@@ -389,7 +390,7 @@ class _DetailPageState extends State<DetailPage>
                     child: Image.asset(
                       widget.gambar,
                       fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.inventory_2_outlined,
                         color: TintaColors.blue,
                         size: 100,

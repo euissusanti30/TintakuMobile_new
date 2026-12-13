@@ -36,7 +36,7 @@ class OrderDetailPage extends StatelessWidget {
       // Rincian item produk yang termasuk dalam pesanan.
       const TintaSectionTitle('Produk Pesanan'),
       TintaCard(child:Column(children:order.orderItems.map((e)=>Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
-        Container(width:62,height:66,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(12)),child:Image.asset(e['gambar']??'',fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
+        Container(width:62,height:66,padding:const EdgeInsets.all(5),decoration:BoxDecoration(color:TintaColors.canvas,borderRadius:BorderRadius.circular(12)),child:Image.asset(e['gambar']??'',fit:BoxFit.contain,errorBuilder:(_,_,_)=>const Icon(Icons.inventory_2_outlined,color:TintaColors.blue))),
         const SizedBox(width:10),
         Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(e['nama']??'',style:const TextStyle(fontWeight:FontWeight.w800,fontSize:11)),Text('${e['jumlah']} x ${tintaRupiah(e['harga'] as int)}',style:const TextStyle(color:TintaColors.muted,fontSize:10))])),
         Text(tintaRupiah((e['harga'] as int)*(e['jumlah'] as int)),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:11)),

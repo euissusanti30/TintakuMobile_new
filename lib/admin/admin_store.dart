@@ -1,13 +1,36 @@
 // Menyimpan data toko admin sementara dan memberi tahu UI saat data berubah.
 import 'package:flutter/foundation.dart';
 import '../models/order.dart';
+import '../services/supabase_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AdminStore extends ChangeNotifier {
   AdminStore._();
   static final AdminStore instance = AdminStore._();
 
   // Data contoh katalog yang dibaca dan diubah oleh halaman admin.
-  final List<Map<String, dynamic>> products = [
+  final List<Map<String, dynamic>> products = [];
+  Future<void> loadProducts() async {
+    try {
+      final remote = await SupabaseService().getAllProducts();
+      products
+        ..clear()
+        ..addAll(remote.map((p) => {
+          'id': p.id,
+          'name': p.name,
+          'brand': p.brand ?? '',
+          'category': p.category,
+          'price': p.price.toInt(),
+          'stock': p.stock,
+          'image': p.imageUrl ?? '',
+          'imageUrl': p.imageUrl,
+          'active': p.stock > 0,
+        }));
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  final List<Map<String, dynamic>> legacyProducts = [
     {'id':'PRD001','name':'Epson 003 Black','brand':'Epson','price':145000,'stock':50,'image':'assets/img/epson_hitam.png.jpeg','active':true},
     {'id':'PRD002','name':'Canon GI-790 Color','brand':'Canon','price':160000,'stock':38,'image':'assets/img/canon_magenta.png.jpeg','active':true},
     {'id':'PRD003','name':'HP GT53S Black','brand':'HP','price':155000,'stock':40,'image':'assets/img/hp_hitam.png.jpeg','active':true},
@@ -19,18 +42,46 @@ class AdminStore extends ChangeNotifier {
   ];
 
   // Data contoh pesanan dan pelanggan untuk panel admin.
-  final List<Map<String, dynamic>> orders = [
-    {'id':'#TK20251029001','date':'29 Okt 2025','customer':'Andi Saputra','product':'Epson 003 Black','image':'assets/img/epson_hitam.png.jpeg','qty':2,'total':305000,'status':'Diproses','payment':'Transfer Bank','address':'Bandung'},
-    {'id':'#TK20251028002','date':'28 Okt 2025','customer':'Siti Rahma','product':'Canon GI-790 Color','image':'assets/img/canon_magenta.png.jpeg','qty':1,'total':160000,'status':'Dikirim','payment':'QRIS','address':'Jakarta'},
-    {'id':'#TK20251027003','date':'27 Okt 2025','customer':'Budi Santoso','product':'HP GT53S Black','image':'assets/img/hp_hitam.png.jpeg','qty':1,'total':275000,'status':'Menunggu Pembayaran','payment':'Virtual Account','address':'Depok'},
-  ];
+  final List<Map<String, dynamic>> orders = [];
 
-  final List<Map<String, String>> customers = [
-    {'name':'Andi Saputra','email':'andi@email.com','phone':'081234567890'},
-    {'name':'Siti Rahma','email':'siti@email.com','phone':'081298765432'},
-    {'name':'Budi Santoso','email':'budi@email.com','phone':'082112223333'},
-    {'name':'Euis Susanti','email':'euis@email.com','phone':'081234567891'},
-  ];
+  Future<void> loadOrders() async {
+    try {
+      final rows = await Supabase.instance.client.from('orders').select('*, users!orders_customer_id_fkey(nama,email,no_telp), order_items(*, products(name,image_url))').order('created_at', ascending: false);
+      orders
+        ..clear()
+        ..addAll((rows as List).map((row) {
+          final items = (row['order_items'] as List?) ?? [];
+          final first = items.isNotEmpty ? items.first as Map<String, dynamic> : <String, dynamic>{};
+          final product = first['products'] as Map<String, dynamic>?;
+          final user = row['users'] as Map<String, dynamic>?;
+          return {
+            'id': row['id'].toString(),
+            'date': row['created_at']?.toString() ?? '',
+            'customer': user?['nama'] ?? user?['email'] ?? 'Pelanggan',
+            'image': product?['image_url'] ?? '',
+            'product': product?['name'] ?? first['product_name'] ?? '-',
+            'qty': items.fold<int>(0, (sum, item) => sum + ((item['quantity'] as num?)?.toInt() ?? 0)),
+            'total': (row['total_amount'] as num?)?.toInt() ?? 0,
+            'status': _displayStatus(row['order_status']?.toString()),
+            'payment': row['payment_method'] ?? '-',
+            'address': row['shipping_address'] ?? '-',
+          };
+        }));
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  static String _displayStatus(String? value) => switch (value) {
+    'pending' => 'Menunggu Pembayaran',
+    'processing' => 'Diproses',
+    'shipping' => 'Dikirim',
+    'delivered' => 'Selesai',
+    _ => value ?? 'Diproses',
+  };
+
+  final List<Map<String, dynamic>> legacyOrders = [];
+
+  final List<Map<String, String>> customers = [];
 
   // Ringkasan angka toko yang ditampilkan pada dashboard dan laporan.
   int get activeProducts => products.where((p)=>p['active']==true).length;
@@ -49,7 +100,14 @@ class AdminStore extends ChangeNotifier {
     }
     notifyListeners();
   }
-  void deleteProduct(String id){products.removeWhere((p)=>p['id']==id);notifyListeners();}
+  Future<void> deleteProduct(String id) async {
+    final index = products.indexWhere((p) => p['id'].toString() == id);
+    if (index < 0) return;
+    final product = products[index];
+    await SupabaseService().deleteProduct(id, product['imageUrl'] as String?);
+    products.removeAt(index);
+    notifyListeners();
+  }
   void toggleProduct(String id,bool active){final i=products.indexWhere((p)=>p['id']==id);if(i>=0){products[i]['active']=active;notifyListeners();}}
   void updateOrderStatus(String id,String status){
     final i=orders.indexWhere((o)=>o['id']==id);

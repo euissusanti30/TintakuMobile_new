@@ -1,9 +1,12 @@
 // Halaman admin: sambutan, login, dashboard, produk, pesanan, pelanggan, dan laporan.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import '../core/tintaku_ui.dart';
+import '../services/supabase_service.dart';
+import '../models/product_model.dart';
 import '../admin/admin_store.dart';
-import '../pages/beranda/beranda_page.dart';
+import '../pages/customer/customer_shell.dart';
 
 // ═════════════════════════ Palet & helper visual ═════════════════════════
 // Warna aksen dibuat lebih lembut (muted) agar tidak mencolok.
@@ -494,7 +497,7 @@ class AdminWelcomePage extends StatelessWidget {
                         onPressed: () => Navigator.pushAndRemoveUntil(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const BerandaPage(),
+                            builder: (_) => const CustomerShell(),
                           ),
                           (_) => false,
                         ),
@@ -855,6 +858,13 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    AdminStore.instance.loadProducts();
+    AdminStore.instance.loadOrders();
+  }
   late final List<Widget> pages = [
     AdminDashboardPage(onNavigate: (i) => setState(() => index = i)),
     const AdminProductsPage(),
@@ -1692,13 +1702,22 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    AdminStore.instance.deleteProduct(id);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$name dihapus dari katalog.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await AdminStore.instance.deleteProduct(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$name dihapus dari katalog.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus produk: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -1901,7 +1920,7 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
                                   scale: 0.75,
                                   child: Switch(
                                     value: product['active'] as bool,
-                                    activeColor: _teal,
+                                    activeThumbColor: _teal,
                                     onChanged: stock == 0
                                         ? null
                                         : (value) => AdminStore.instance
@@ -1986,8 +2005,14 @@ class AdminProductFormPage extends StatefulWidget {
 }
 
 class _AdminProductFormPageState extends State<AdminProductFormPage> {
-  late final TextEditingController name, price, stock;
+  late final TextEditingController name, category, price, stock;
   late String brand, image;
+  XFile? _imageFile;
+  Uint8List? _imageBytes;
+  String? _uploadedImageUrl;
+  bool _isUploading = false;
+  final _imagePicker = ImagePicker();
+  final _supabaseService = SupabaseService();
   final imageOptions = {
     'Canon Black': 'assets/img/canon_hitam.png.jpeg',
     'Canon Color': 'assets/img/canon_magenta.png.jpeg',
@@ -2003,21 +2028,62 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
     super.initState();
     final p = widget.product ?? {};
     name = TextEditingController(text: p['name'] ?? '');
+    category = TextEditingController(text: p['category'] ?? '');
     price = TextEditingController(text: p['price']?.toString() ?? '');
     stock = TextEditingController(text: p['stock']?.toString() ?? '');
     brand = p['brand'] ?? 'Canon';
     image = p['image'] ?? imageOptions.values.first;
+    _uploadedImageUrl = p['imageUrl'] as String?;
+  }
+
+  Future<void> _pickProductImage() async {
+    final picked = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1600,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    setState(() {
+      _imageFile = picked;
+      _imageBytes = bytes;
+    });
+  }
+
+  Future<void> _uploadProductImage() async {
+    if (_imageFile == null) return;
+    setState(() => _isUploading = true);
+    try {
+      _uploadedImageUrl = await _supabaseService.uploadProductImageBytes(
+        _imageBytes!,
+        'product_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto berhasil diupload')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Upload foto gagal: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 
   @override
   void dispose() {
     name.dispose();
+    category.dispose();
     price.dispose();
     stock.dispose();
     super.dispose();
   }
 
-  void save() {
+  Future<void> save() async {
     final n = name.text.trim(),
         v = int.tryParse(price.text.trim()),
         s = int.tryParse(stock.text.trim());
@@ -2029,15 +2095,41 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
       );
       return;
     }
-    AdminStore.instance.saveProduct({
-      'name': n,
-      'brand': brand,
-      'price': v,
-      'stock': s,
-      'image': image,
-      'active': s > 0,
-    }, id: widget.product?['id']);
-    Navigator.pop(context);
+    final product = Product(
+      id: widget.product?['id']?.toString() ?? '',
+      name: n,
+      description: category.text.trim(),
+      category: category.text.trim(),
+      brand: brand,
+      stock: s,
+      price: v.toDouble(),
+      imageUrl: _uploadedImageUrl,
+      createdAt: DateTime.now(),
+    );
+    try {
+      if (widget.product == null) {
+        await _supabaseService.addProduct(product);
+      } else {
+        await _supabaseService.updateProduct(product.id, product);
+      }
+      AdminStore.instance.saveProduct({
+        'name': n,
+        'brand': brand,
+        'category': category.text.trim(),
+        'price': v,
+        'stock': s,
+        'image': _uploadedImageUrl ?? image,
+        'imageUrl': _uploadedImageUrl,
+        'active': s > 0,
+      }, id: widget.product?['id']);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyimpan ke database: $e')),
+        );
+      }
+    }
   }
 
   Widget _label(String t) => Padding(
@@ -2082,8 +2174,31 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
                   ),
                   boxShadow: _shadow(.07, 18, 8),
                 ),
-                child: Image.asset(image, fit: BoxFit.contain),
+                child: _imageBytes != null
+                    ? Image.memory(_imageBytes!, fit: BoxFit.contain)
+                    : (_uploadedImageUrl != null
+                        ? Image.network(_uploadedImageUrl!, fit: BoxFit.contain)
+                        : Image.asset(image, fit: BoxFit.contain)),
               ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _isUploading ? null : _pickProductImage,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Pilih Foto dari Galeri'),
+              ),
+              if (_imageFile != null)
+                OutlinedButton.icon(
+                  onPressed: _isUploading ? null : _uploadProductImage,
+                  icon: _isUploading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.cloud_upload_outlined),
+                  label: Text(_isUploading ? 'Mengupload...' : 'Upload Foto'),
+                ),
+              const SizedBox(height: 10),
               const SizedBox(height: 20),
               TintaField(
                 label: 'Nama Produk',
@@ -2093,25 +2208,17 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
               ),
               _label('Merek'),
               DropdownButtonFormField<String>(
-                value: brand,
+                initialValue: brand,
                 items: ['Canon', 'Epson', 'HP', 'Brother']
                     .map((b) => DropdownMenuItem(value: b, child: Text(b)))
                     .toList(),
                 onChanged: (v) => setState(() => brand = v ?? brand),
               ),
-              const SizedBox(height: 14),
-              _label('Foto Produk'),
-              DropdownButtonFormField<String>(
-                value: imageOptions.values.contains(image)
-                    ? image
-                    : imageOptions.values.first,
-                items: imageOptions.entries
-                    .map(
-                      (e) =>
-                          DropdownMenuItem(value: e.value, child: Text(e.key)),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => image = v ?? image),
+              TintaField(
+                label: 'Kategori',
+                hint: 'Contoh: Tinta Hitam, Tinta Warna, Printer',
+                controller: category,
+                icon: Icons.category_outlined,
               ),
               const SizedBox(height: 14),
               TintaField(
