@@ -30,12 +30,19 @@ void buyAgain(BuildContext context, Order order) {
   }
 
   for (final item in order.orderItems) {
-    final idx = globalCartItems.indexWhere((c) => c['nama'] == item['nama']);
+    final productId =
+        item['product_id'] ?? item['id'] ?? item['productId'];
+    final idx = globalCartItems.indexWhere(
+      (c) =>
+          (c['product_id'] ?? c['id'] ?? c['productId'])?.toString() ==
+          productId?.toString(),
+    );
     if (idx != -1) {
       globalCartItems[idx]['jumlah'] += item['jumlah'] as int;
       globalCartItems[idx]['dipilih'] = true;
     } else {
       globalCartItems.add({
+        'product_id': productId,
         'nama': item['nama'],
         'gambar': item['gambar'],
         'harga': item['harga'],

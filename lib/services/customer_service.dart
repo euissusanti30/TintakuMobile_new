@@ -48,7 +48,6 @@ class CustomerService {
     required String nama,
     required String alamat,
     required String noTelp,
-    String role = 'customer',
   }) async {
     try {
       final userData = {
@@ -57,7 +56,6 @@ class CustomerService {
         'nama': nama,
         'alamat': alamat,
         'no_telp': noTelp,
-        'role': role,
       };
 
       // Trigger Supabase mungkin sudah membuat row users saat Auth signup.

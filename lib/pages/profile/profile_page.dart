@@ -56,7 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void _showEditProfileDialog() {
     final customerProvider = context.read<CustomerProvider>();
     final customer = customerProvider.customer;
-    
+
     if (customer == null) return;
 
     _namaController.text = customer.nama;
@@ -121,7 +121,10 @@ class _ProfilePageState extends State<ProfilePage> {
               if (success) {
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
-                _showSnackBar('Profil berhasil diperbarui', bgColor: Colors.green);
+                _showSnackBar(
+                  'Profil berhasil diperbarui',
+                  bgColor: Colors.green,
+                );
               } else {
                 _showSnackBar(
                   'Gagal update profil: ${customerProvider.errorMessage}',
@@ -156,7 +159,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 decoration: InputDecoration(
                   labelText: 'Password Baru',
                   hintText: 'Minimal 6 karakter',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -166,7 +171,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 decoration: InputDecoration(
                   labelText: 'Konfirmasi Password',
                   hintText: 'Ulangi password baru',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
               ),
             ],
@@ -184,11 +191,17 @@ class _ProfilePageState extends State<ProfilePage> {
 
               // Validasi
               if (pwd.isEmpty || confirmPwd.isEmpty) {
-                _showSnackBar('Password tidak boleh kosong', bgColor: Colors.red);
+                _showSnackBar(
+                  'Password tidak boleh kosong',
+                  bgColor: Colors.red,
+                );
                 return;
               }
               if (pwd.length < 6) {
-                _showSnackBar('Password minimal 6 karakter', bgColor: Colors.red);
+                _showSnackBar(
+                  'Password minimal 6 karakter',
+                  bgColor: Colors.red,
+                );
                 return;
               }
               if (pwd != confirmPwd) {
@@ -203,7 +216,10 @@ class _ProfilePageState extends State<ProfilePage> {
               if (success) {
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
-                _showSnackBar('Password berhasil diubah', bgColor: Colors.green);
+                _showSnackBar(
+                  'Password berhasil diubah',
+                  bgColor: Colors.green,
+                );
               } else {
                 _showSnackBar(
                   'Gagal ubah password: ${authProvider.errorMessage}',
@@ -257,28 +273,194 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  Widget _profileInfoRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    final displayValue = value.trim().isEmpty ? 'Belum diisi' : value.trim();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: TintaColors.pale,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: TintaColors.blue, size: 19),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: TintaColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  displayValue,
+                  style: const TextStyle(
+                    color: TintaColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _accountAction({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool destructive = false,
+  }) {
+    final color = destructive ? TintaColors.red : TintaColors.blue;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: TintaColors.line),
+        boxShadow: [
+          BoxShadow(
+            color: TintaColors.navy.withValues(alpha: .035),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: .1),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Icon(icon, color: color, size: 21),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: destructive ? color : TintaColors.ink,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: TintaColors.muted,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: destructive ? color : TintaColors.muted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final customerProvider = context.watch<CustomerProvider>();
 
-    // Jika tidak login, tampilkan halaman login
     if (!authProvider.isLoggedIn) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Profil')),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.login, size: 48, color: Colors.grey),
-              const SizedBox(height: 16),
-              const Text('Silakan login terlebih dahulu'),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: () => Navigator.pushNamed(context, '/customer-login'),
-                child: const Text('Login'),
+      return TintaPage(
+        title: 'Profil',
+        subtitle: 'Masuk untuk mengelola akunmu',
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: TintaCard(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 76,
+                    height: 76,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [TintaColors.navy, TintaColors.royal],
+                      ),
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                    child: const Icon(
+                      Icons.person_outline_rounded,
+                      color: Colors.white,
+                      size: 38,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Profilmu menunggu',
+                    style: TextStyle(
+                      color: TintaColors.ink,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Masuk untuk melihat informasi akun dan mengelola pengaturan profil.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: TintaColors.muted,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  TintaButton(
+                    label: 'Masuk ke Akun',
+                    icon: Icons.login_rounded,
+                    onPressed: () =>
+                        Navigator.pushNamed(context, '/customer-login'),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -286,125 +468,144 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final customer = customerProvider.customer;
     if (customer == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Profil')),
-        body: const Center(child: CircularProgressIndicator()),
+      return TintaPage(
+        title: 'Profil',
+        subtitle: 'Memuat informasi akun',
+        child: const Center(child: CircularProgressIndicator()),
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profil Akun'),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Info Akun Card
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Informasi Akun',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+    final displayName = customer.nama.trim().isEmpty
+        ? 'Pelanggan'
+        : customer.nama.trim();
+    final initial = displayName.characters.first.toUpperCase();
+
+    return TintaPage(
+      title: 'Profil Akun',
+      subtitle: 'Kelola informasi dan keamanan akunmu',
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [TintaColors.navy, TintaColors.royal],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -38,
+                    top: -50,
+                    child: Container(
+                      width: 150,
+                      height: 150,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: .07),
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    // Nama
-                    Row(
+                  ),
+                  Positioned(
+                    right: 76,
+                    bottom: -48,
+                    child: Container(
+                      width: 100,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: .05),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Row(
                       children: [
-                        const Icon(Icons.person, color: TintaColors.blue),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Nama',
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
-                            ),
-                            Text(
-                              customer.nama,
+                        Container(
+                          width: 68,
+                          height: 68,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: .32),
+                          ),
+                          child: CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: Text(
+                              initial,
                               style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                                color: TintaColors.blue,
+                                fontSize: 27,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // Email
-                    Row(
-                      children: [
-                        const Icon(Icons.email, color: TintaColors.blue),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Email',
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
-                            ),
-                            Text(
-                              customer.email,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // Nomor Telp
-                    Row(
-                      children: [
-                        const Icon(Icons.phone, color: TintaColors.blue),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Nomor Telepon',
-                              style: TextStyle(fontSize: 12, color: Colors.grey),
-                            ),
-                            Text(
-                              customer.noTelp ?? '-',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    // Alamat
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.location_on, color: TintaColors.blue),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 15),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Alamat',
-                                style: TextStyle(fontSize: 12, color: Colors.grey),
-                              ),
                               Text(
-                                customer.alamat ?? '-',
+                                displayName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                customer.email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: .16),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: .22),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      customer.isAdmin
+                                          ? Icons.verified_user_rounded
+                                          : Icons.person_rounded,
+                                      color: Colors.white,
+                                      size: 13,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      customer.isAdmin
+                                          ? 'Akun Admin'
+                                          : 'Akun Pelanggan',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -412,55 +613,67 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ],
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const TintaSectionTitle('Informasi Akun'),
+          const SizedBox(height: 10),
+          TintaCard(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
+            child: Column(
+              children: [
+                _profileInfoRow(
+                  icon: Icons.person_outline_rounded,
+                  label: 'Nama lengkap',
+                  value: customer.nama,
                 ),
-              ),
+                const Divider(height: 1, color: TintaColors.line),
+                _profileInfoRow(
+                  icon: Icons.mail_outline_rounded,
+                  label: 'Email',
+                  value: customer.email,
+                ),
+                const Divider(height: 1, color: TintaColors.line),
+                _profileInfoRow(
+                  icon: Icons.phone_outlined,
+                  label: 'Nomor telepon',
+                  value: customer.noTelp ?? '',
+                ),
+                const Divider(height: 1, color: TintaColors.line),
+                _profileInfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Alamat',
+                  value: customer.alamat ?? '',
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-
-            // Tombol Aksi
-            const Text(
-              'Pengaturan Akun',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-
-            // Tombol Edit Profil (Nama, Alamat, No Telp)
-            ElevatedButton.icon(
-              onPressed: _showEditProfileDialog,
-              icon: const Icon(Icons.edit),
-              label: const Text('Edit Profil'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                backgroundColor: TintaColors.blue,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Tombol Ubah Password
-            ElevatedButton.icon(
-              onPressed: _showChangePasswordDialog,
-              icon: const Icon(Icons.lock),
-              label: const Text('Ubah Password'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                backgroundColor: TintaColors.blue,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Tombol Logout
-            ElevatedButton.icon(
-              onPressed: _showLogoutConfirmDialog,
-              icon: const Icon(Icons.logout),
-              label: const Text('Logout'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                backgroundColor: Colors.red,
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 24),
+          const TintaSectionTitle('Pengaturan Akun'),
+          const SizedBox(height: 10),
+          _accountAction(
+            icon: Icons.edit_rounded,
+            title: 'Edit Profil',
+            subtitle: 'Perbarui nama, nomor telepon, dan alamat',
+            onTap: _showEditProfileDialog,
+          ),
+          _accountAction(
+            icon: Icons.lock_outline_rounded,
+            title: 'Ubah Kata Sandi',
+            subtitle: 'Jaga keamanan akunmu',
+            onTap: _showChangePasswordDialog,
+          ),
+          _accountAction(
+            icon: Icons.logout_rounded,
+            title: 'Keluar dari Akun',
+            subtitle: 'Logout dari perangkat ini',
+            onTap: _showLogoutConfirmDialog,
+            destructive: true,
+          ),
+        ],
       ),
     );
   }

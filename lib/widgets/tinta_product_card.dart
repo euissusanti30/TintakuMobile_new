@@ -8,6 +8,7 @@ class TintaProductCard extends StatelessWidget {
   final String image;
   final String price;
   final String brand;
+  final String? productId;
   final VoidCallback onTap;
 
   const TintaProductCard({
@@ -16,6 +17,7 @@ class TintaProductCard extends StatelessWidget {
     required this.image,
     required this.price,
     required this.brand,
+    this.productId,
     required this.onTap,
   });
 
@@ -53,7 +55,13 @@ class TintaProductCard extends StatelessWidget {
                   child: Text(brand, style: const TextStyle(color: TintaColors.blue, fontSize: 10, fontWeight: FontWeight.w800)),
                 ),
                 const Spacer(),
-                FavoriteButton(nama: name, gambar: image, harga: _numericPrice, size: 17),
+                FavoriteButton(
+                  nama: name,
+                  gambar: image,
+                  harga: _numericPrice,
+                  productId: productId,
+                  size: 17,
+                ),
               ],
             ),
             const SizedBox(height: 7),

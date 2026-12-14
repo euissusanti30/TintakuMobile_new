@@ -10,11 +10,6 @@ import '../login/login_page.dart';
 
 List<Map<String, dynamic>> globalCartItems = [];
 List<Map<String, dynamic>> globalCheckoutItems = [];
-List<Map<String, dynamic>> globalOrderHistory = [];
-
-/// Diisi saat checkout. Baca di CheckoutPage untuk menerapkan diskon.
-String? globalCartVoucher;
-int globalCartDiscount = 0;
 
 class KeranjangPage extends StatefulWidget {
   const KeranjangPage({super.key});
@@ -23,33 +18,7 @@ class KeranjangPage extends StatefulWidget {
 }
 
 class _KeranjangPageState extends State<KeranjangPage> {
-  // ───────────── Konfigurasi ─────────────
-  static const int _freeShipTarget = 150000;
-  // Kode voucher -> persen diskon (sementara statis)
-  static const Map<String, int> _vouchers = {'TINTA15': 15, 'HEMAT10': 10};
-
-  // Palet pendukung (di luar biru utama) supaya tidak monoton
-  static const Color _teal = Color(0xFF12B886);
-  static const Color _amber = Color(0xFFF59F00);
-  static const Color _amberSoft = Color(0xFFFFF4DB);
-  static const Color _tealSoft = Color(0xFFE3F8F1);
-
   bool editMode = false;
-  final _voucherCtrl = TextEditingController();
-  String? _voucher;
-
-  @override
-  void initState() {
-    super.initState();
-    _voucher = globalCartVoucher;
-  }
-
-  @override
-  void dispose() {
-    _voucherCtrl.dispose();
-    super.dispose();
-  }
-
   // ───────────── Hitungan ─────────────
   List<Map<String, dynamic>> get selected =>
       globalCartItems.where((e) => e['dipilih'] == true).toList();
@@ -59,12 +28,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
     (sum, e) => sum + (e['harga'] as int) * (e['jumlah'] as int),
   );
 
-  int get discount {
-    final pct = _vouchers[_voucher] ?? 0;
-    return (subtotal * pct / 100).round();
-  }
-
-  int get total => subtotal - discount;
+  int get total => subtotal;
 
   int get selectedQty =>
       selected.fold(0, (sum, e) => sum + (e['jumlah'] as int));
@@ -104,8 +68,6 @@ class _KeranjangPageState extends State<KeranjangPage> {
     globalCheckoutItems = selected
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    globalCartVoucher = _voucher;
-    globalCartDiscount = discount;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const CheckoutPage()),
@@ -123,6 +85,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
     for (final e in selected) {
       if (!isFavorite(e['nama'])) {
         globalFavorites.add({
+          'product_id': e['product_id'] ?? e['id'] ?? e['productId'],
           'nama': e['nama'],
           'gambar': e['gambar'],
           'harga': e['harga'],
@@ -143,6 +106,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
         globalFavorites.removeWhere((f) => f['nama'] == e['nama']);
       } else {
         globalFavorites.add({
+          'product_id': e['product_id'] ?? e['id'] ?? e['productId'],
           'nama': e['nama'],
           'gambar': e['gambar'],
           'harga': e['harga'],
@@ -165,20 +129,6 @@ class _KeranjangPageState extends State<KeranjangPage> {
         }),
       ),
     );
-  }
-
-  void _applyVoucher() {
-    FocusScope.of(context).unfocus();
-    final code = _voucherCtrl.text.trim().toUpperCase();
-    if (code.isEmpty) return;
-    if (_vouchers.containsKey(code)) {
-      HapticFeedback.mediumImpact();
-      setState(() => _voucher = code);
-      _voucherCtrl.clear();
-      _snack('Voucher $code berhasil dipakai.');
-    } else {
-      _snack('Kode voucher tidak valid.');
-    }
   }
 
   // ───────────── Build ─────────────
@@ -210,101 +160,16 @@ class _KeranjangPageState extends State<KeranjangPage> {
         : ListView.builder(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
             physics: const BouncingScrollPhysics(),
-            // 0 = banner ongkir, 1..n = produk, n+1 = ringkasan
-            itemCount: globalCartItems.length + 2,
+            itemCount: globalCartItems.length + 1,
             itemBuilder: (context, i) {
-              if (i == 0) return _shippingBanner();
-              if (i == globalCartItems.length + 1) return _summaryCard();
+              if (i == globalCartItems.length) return _summaryCard();
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _cartItem(i - 1),
+                child: _cartItem(i),
               );
             },
           ),
   );
-
-  // ───────────── Banner gratis ongkir ─────────────
-  Widget _shippingBanner() {
-    final sub = subtotal;
-    final reached = sub >= _freeShipTarget;
-    final remain = (_freeShipTarget - sub).clamp(0, _freeShipTarget);
-    final color = reached ? _teal : TintaColors.blue;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: reached
-              ? [_tealSoft, Colors.white]
-              : [TintaColors.pale, Colors.white],
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: .25)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: .10),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: .14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  reached
-                      ? Icons.check_circle_rounded
-                      : Icons.local_shipping_rounded,
-                  color: color,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  reached
-                      ? 'Selamat! Kamu dapat gratis ongkir '
-                      : 'Belanja ${tintaRupiah(remain)} lagi untuk gratis ongkir',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: TintaColors.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(
-                begin: 0,
-                end: (sub / _freeShipTarget).clamp(0.0, 1.0),
-              ),
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeOutCubic,
-              builder: (_, v, _) => LinearProgressIndicator(
-                value: v,
-                minHeight: 7,
-                backgroundColor: color.withValues(alpha: .15),
-                valueColor: AlwaysStoppedAnimation(color),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   // ───────────── Kartu produk ─────────────
   Widget _cartItem(int i) {
@@ -520,7 +385,7 @@ class _KeranjangPageState extends State<KeranjangPage> {
     ),
   );
 
-  // ───────────── Ringkasan + voucher ─────────────
+  // ───────────── Ringkasan ─────────────
   Widget _summaryCard() => Container(
     margin: const EdgeInsets.only(top: 2),
     padding: const EdgeInsets.all(16),
@@ -538,122 +403,11 @@ class _KeranjangPageState extends State<KeranjangPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: const [
-            Icon(Icons.confirmation_number_rounded, color: _amber, size: 20),
-            SizedBox(width: 8),
-            Text(
-              'Voucher Diskon',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: TintaColors.ink,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (_voucher != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _amberSoft,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _amber.withValues(alpha: .4)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.verified_rounded, color: _amber, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '$_voucher • Diskon ${_vouchers[_voucher]}%',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF7A5A10),
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: () => setState(() => _voucher = null),
-                  child: const Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: Color(0xFF7A5A10),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _voucherCtrl,
-                  textCapitalization: TextCapitalization.characters,
-                  onSubmitted: (_) => _applyVoucher(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Masukkan kode voucher',
-                    hintStyle: const TextStyle(
-                      fontSize: 12,
-                      color: TintaColors.muted,
-                    ),
-                    isDense: true,
-                    filled: true,
-                    fillColor: TintaColors.canvas,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Material(
-                color: _amber,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _applyVoucher,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Text(
-                      'Pakai',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        const SizedBox(height: 14),
         const Divider(height: 1, color: TintaColors.line),
         const SizedBox(height: 12),
         _row('Subtotal ($selectedQty barang)', tintaRupiah(subtotal)),
-        if (discount > 0) ...[
-          const SizedBox(height: 8),
-          _row('Diskon voucher', '- ${tintaRupiah(discount)}', color: _teal),
-        ],
         const SizedBox(height: 8),
-        _row(
-          'Ongkir',
-          subtotal >= _freeShipTarget ? 'Gratis' : 'Dihitung di checkout',
-          color: subtotal >= _freeShipTarget ? _teal : null,
-        ),
+        _row('Ongkir', 'Dihitung di checkout'),
         const SizedBox(height: 12),
         const Divider(height: 1, color: TintaColors.line),
         const SizedBox(height: 12),
@@ -750,31 +504,10 @@ class _KeranjangPageState extends State<KeranjangPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (discount > 0)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _tealSoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Hemat ${tintaRupiah(discount)}',
-                      style: const TextStyle(
-                        color: _teal,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  )
-                else
-                  const Text(
-                    'Total belanja',
-                    style: TextStyle(color: TintaColors.muted, fontSize: 10),
-                  ),
+                const Text(
+                  'Total belanja',
+                  style: TextStyle(color: TintaColors.muted, fontSize: 10),
+                ),
                 Text(
                   tintaRupiah(total),
                   style: const TextStyle(

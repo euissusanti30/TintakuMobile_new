@@ -3,6 +3,53 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/order_model.dart';
 
 class OrderService {
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  static List<Map<String, dynamic>> prepareOrderItems(
+    List<Map<String, dynamic>> items,
+  ) {
+    if (items.isEmpty) {
+      throw ArgumentError('Pesanan harus memiliki minimal satu produk.');
+    }
+
+    return items.map((item) {
+      final rawProductId =
+          item['product_id'] ?? item['id'] ?? item['productId'];
+      final productId = rawProductId?.toString().trim();
+      if (productId == null || !_uuidPattern.hasMatch(productId)) {
+        throw ArgumentError('ID produk tidak ada atau bukan UUID yang valid.');
+      }
+
+      final quantityValue = item['quantity'] ?? item['jumlah'];
+      final quantity = _toInteger(quantityValue);
+      if (quantity == null || quantity <= 0) {
+        throw ArgumentError('Jumlah produk harus berupa bilangan positif.');
+      }
+
+      final priceValue = item['unit_price'] ?? item['harga'];
+      final unitPrice = _toInteger(priceValue);
+      if (unitPrice == null || unitPrice < 0) {
+        throw ArgumentError('Harga produk tidak valid.');
+      }
+
+      return {
+        'product_id': productId,
+        'quantity': quantity,
+        'unit_price': unitPrice,
+      };
+    }).toList();
+  }
+
+  static int? _toInteger(Object? value) {
+    if (value is int) return value;
+    if (value is num && value.isFinite && value == value.roundToDouble()) {
+      return value.toInt();
+    }
+    return int.tryParse(value?.toString() ?? '');
+  }
+
   // Buat pesanan baru untuk customer yang sedang login
   Future<String> createOrder({
     required int totalAmount,
@@ -11,6 +58,7 @@ class OrderService {
     required List<Map<String, dynamic>> items,
   }) async {
     try {
+      final preparedItems = prepareOrderItems(items);
       final user = Supabase.instance.client.auth.currentUser;
       if (user == null) throw Exception("User tidak terautentikasi");
 
@@ -33,12 +81,10 @@ class OrderService {
       final orderId = orderResponse['id'];
 
       // Langkah 2: Insert order items ke tabel order_items
-      final orderItems = items.map((item) {
+      final orderItems = preparedItems.map((item) {
         return {
           'order_id': orderId,
-          'product_id': item['product_id'],
-          'quantity': item['quantity'],
-          'unit_price': item['unit_price'],
+          ...item,
         };
       }).toList();
 

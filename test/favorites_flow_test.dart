@@ -1,8 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tintaku/models/favorite_store.dart';
+import 'package:tintaku/models/product_model.dart';
 import 'package:tintaku/pages/favorit/favorit_page.dart';
 import 'package:tintaku/pages/produk/produk_page.dart';
+import 'package:tintaku/services/supabase_service.dart';
+
+class _ProductServiceFixture extends SupabaseService {
+  @override
+  Future<List<Product>> getAllProducts() async => [
+    Product(
+      id: 'product-1',
+      name: 'Epson 003 Black',
+      description: 'Black ink',
+      category: 'Epson',
+      brand: 'Epson',
+      stock: 5,
+      price: 145000,
+      imageUrl: '',
+      createdAt: DateTime(2026),
+    ),
+  ];
+}
 
 void main() {
   testWidgets('favoriting a catalog product adds it to the favorites list', (
@@ -10,7 +29,9 @@ void main() {
   ) async {
     globalFavorites.clear();
     addTearDown(globalFavorites.clear);
-    await tester.pumpWidget(const MaterialApp(home: ProdukPage()));
+    await tester.pumpWidget(
+      MaterialApp(home: ProdukPage(productService: _ProductServiceFixture())),
+    );
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pump();
 

@@ -1,14 +1,14 @@
-# TintaKu — Customer + Admin Flutter Apps (Local Mode)
+# TintaKu — Customer + Admin Flutter Apps
 
 This project contains two Flutter app entry points:
 - Customer app: `lib/main.dart`
 - Admin app: `lib/main_admin.dart`
 
-Both use the existing TintaKu logo, printer-ink photos, manufacturer logos, and promo banners from `assets/img/`.
+Both use the existing TintaKu logo, printer-ink photos, and manufacturer logos from `assets/img/`.
 
 ## Customer app
 - Welcome / splash, Login, Registration
-- Home with original promo banners, printer-brand shortcuts, product catalog, Smart Ink Finder
+- Home with database-backed printer-brand shortcuts and product catalog, Smart Ink Finder
 - Product details, favorites, cart, checkout, payment simulation, success page
 - Order history, order detail, reviews
 - Chat, profile, edit profile, address book, notifications
@@ -21,14 +21,20 @@ Both use the existing TintaKu logo, printer-ink photos, manufacturer logos, and 
 - Order management with status filters
 - Order detail and status update
 - Customer list
-- Sales report with daily / weekly / monthly sample charts
+- Sales report from recorded order data
 - Admin navigation to Dashboard, Produk, Pesanan, Pelanggan, and Laporan
 
-## Admin demo login
-- Email: `admin@tintaku.com`
-- Password: `admin123`
+## Supabase setup
 
-This is a demo credential for local development only. Change it before any real deployment.
+Both entry points use Supabase Auth. Create administrator accounts in Supabase
+Auth and assign `role = 'admin'` to their matching row in `public.users` using
+the Supabase dashboard or a trusted administrative process. The application no
+longer contains a demo administrator credential.
+
+The migration `supabase/migrations/20261214000100_supabase_auth_policies.sql`
+defines the application schema and RLS policies using `users.id =
+auth.users.id`. Review the existing project schema before applying it. The
+migration is source only; it is not run automatically by the app.
 
 ## Build separate APKs
 
@@ -62,15 +68,20 @@ Windows helper scripts are also provided:
 - `build_customer_apk.bat`
 - `build_admin_apk.bat`
 
-## Local-mode limitations
-- No Firebase, remote API, or cloud database is used.
-- Login and registration are simulated locally.
-- Product CRUD, cart, orders, status, and customer data are held in memory; they reset when the app process is restarted.
-- The Admin menu inside the Customer APK and the standalone Admin APK each run their own local app process. Because there is no shared database/server, data is not automatically synchronized between two separately installed APKs.
-- Payments are simulations, not real payment transactions.
-- Chat messages are not sent to a real admin.
-
-For a multi-device live store, the next step is a shared backend or local database architecture. A separately installed customer APK and admin APK cannot share in-memory data.
+## Data behavior and limitations
+- Authentication, customer profiles, catalog products, and orders are read from
+  or written to Supabase. The admin customer list and order status updates also
+  use the database; database/RLS failures are shown in the UI.
+- Saved addresses now use `public.customer_addresses` with per-user RLS. Apply
+  `supabase/migrations/20261214000200_customer_addresses.sql` before using this
+  feature against Supabase.
+- Cart contents, favorites, and chat messages still use
+  in-memory state. They are not yet synchronized across devices or app restarts.
+- Courier choices and shipping rates are still configured in the app, not
+  loaded from Supabase.
+- Payment UI is a local simulation; it does not confirm a real transaction.
+- Promotional vouchers are not active until a database-backed promotion flow is
+  configured.
 
 ## Included source
 - Original Android/iOS/Desktop project scaffolding
@@ -78,4 +89,6 @@ For a multi-device live store, the next step is a shared backend or local databa
 - Full refreshed Customer UI and Admin UI source
 
 ## Build verification
-The working environment used to prepare this source archive does not contain Flutter or Dart SDK, so APK compilation and `flutter analyze` could not be run here. Run the commands above on a computer with Flutter SDK installed. The original Android release signing configuration uses the debug keystore; configure a production keystore before Play Store release.
+Run `flutter analyze` and the relevant tests before release. The original
+Android release signing configuration uses the debug keystore; configure a
+production keystore before Play Store release.

@@ -29,9 +29,11 @@ class ProdukPage extends StatefulWidget {
     super.key,
     this.initialCategory = 0,
     this.searchQuery = '',
+    this.productService,
   });
   final int initialCategory;
   final String searchQuery;
+  final SupabaseService? productService;
   @override
   State<ProdukPage> createState() => _ProdukPageState();
 }
@@ -46,7 +48,7 @@ class _ProdukPageState extends State<ProdukPage>
     childAspectRatio: .68,
   );
 
-  final SupabaseService _supabaseService = SupabaseService();
+  late final SupabaseService _supabaseService;
   List<Product> _supabaseProducts = [];
 
   late int selectedCategory;
@@ -60,7 +62,16 @@ class _ProdukPageState extends State<ProdukPage>
   bool isLoading = true;
   _Sort sort = _Sort.rekomendasi;
   RangeValues? priceRange; // null = semua harga
-  final categories = ['Semua', 'Epson', 'HP', 'Canon'];
+  List<String> get categories {
+    final brands =
+        _supabaseProducts
+            .map((product) => (product.brand ?? product.category).trim())
+            .where((brand) => brand.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+    return ['Semua', ...brands];
+  }
 
   Color get _base => TintaColors.blue;
   Color get _dark => Color.lerp(_base, Colors.black, .35)!;
@@ -74,7 +85,7 @@ class _ProdukPageState extends State<ProdukPage>
           'image': p.imageUrl ?? '',
           'rawPrice': p.price.toInt(),
           'price': tintaRupiah(p.price.toInt()),
-          'brand': p.category,
+          'brand': (p.brand ?? p.category).trim(),
         },
       )
       .toList();
@@ -101,7 +112,9 @@ class _ProdukPageState extends State<ProdukPage>
       final name = p['name'] as String;
       final raw = p['rawPrice'] as int;
       final categoryOk =
-          selectedCategory == 0 || brand == categories[selectedCategory];
+          selectedCategory == 0 ||
+          (selectedCategory < categories.length &&
+              brand == categories[selectedCategory]);
       final queryOk = q.isEmpty || '$name $brand'.toLowerCase().contains(q);
       final favOk = !onlyFavorite || isFavorite(name);
       final priceOk =
@@ -137,7 +150,8 @@ class _ProdukPageState extends State<ProdukPage>
   @override
   void initState() {
     super.initState();
-    selectedCategory = widget.initialCategory.clamp(0, 3).toInt();
+    _supabaseService = widget.productService ?? SupabaseService();
+    selectedCategory = widget.initialCategory;
     searchText = widget.searchQuery;
     searchController = TextEditingController(text: widget.searchQuery);
     _pulse = AnimationController(
@@ -147,7 +161,7 @@ class _ProdukPageState extends State<ProdukPage>
     _catalogHeaderOpacity = ValueNotifier<double>(1);
     _catalogScrollController = ScrollController();
     _catalogScrollController.addListener(_updateCatalogHeaderOpacity);
-    
+
     _fetchProductsFromSupabase();
   }
 
@@ -161,9 +175,9 @@ class _ProdukPageState extends State<ProdukPage>
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memuat produk: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal memuat produk: $e')));
       }
     } finally {
       if (mounted) setState(() => isLoading = false);
@@ -526,8 +540,8 @@ class _ProdukPageState extends State<ProdukPage>
       activeBackgroundColor: Colors.white,
       boxShadow: [
         BoxShadow(
-          color: (fav ? const Color(0xFFEF4444) : Colors.black).withValues(alpha: 
-            .18,
+          color: (fav ? const Color(0xFFEF4444) : Colors.black).withValues(
+            alpha: .18,
           ),
           blurRadius: 10,
           offset: const Offset(0, 4),
@@ -734,7 +748,9 @@ class _ProdukPageState extends State<ProdukPage>
                                   borderRadius: BorderRadius.circular(16),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: .14),
+                                      color: Colors.black.withValues(
+                                        alpha: .14,
+                                      ),
                                       blurRadius: 16,
                                       offset: const Offset(0, 6),
                                     ),
@@ -1126,7 +1142,10 @@ class _ProdukPageState extends State<ProdukPage>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [_base.withValues(alpha: .12), _light.withValues(alpha: .28)],
+                colors: [
+                  _base.withValues(alpha: .12),
+                  _light.withValues(alpha: .28),
+                ],
               ),
             ),
             child: Icon(Icons.search_off_rounded, size: 44, color: _base),

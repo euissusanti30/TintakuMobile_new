@@ -171,7 +171,7 @@ class _SuccessPageState extends State<SuccessPage>
                       Column(
                         children: const [
                           Text(
-                            'Pembayaran Berhasil!',
+                            'Pesanan Berhasil Dibuat',
                             style: TextStyle(
                               fontSize: 25,
                               fontWeight: FontWeight.w900,
@@ -180,7 +180,7 @@ class _SuccessPageState extends State<SuccessPage>
                           ),
                           SizedBox(height: 8),
                           Text(
-                            'Terima kasih telah berbelanja di TintaKu.\nPesananmu sedang kami siapkan.',
+                            'Pesanan tersimpan di akunmu.\nStatus pembayaran tetap menunggu konfirmasi.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12.5,
@@ -474,7 +474,7 @@ class _SuccessPageState extends State<SuccessPage>
   // ---------- timeline status ----------
   Widget _timeline() {
     const steps = [
-      (Icons.payments_rounded, 'Dibayar'),
+      (Icons.receipt_long_rounded, 'Dibuat'),
       (Icons.inventory_2_rounded, 'Diproses'),
       (Icons.local_shipping_rounded, 'Dikirim'),
       (Icons.home_rounded, 'Diterima'),
@@ -498,12 +498,7 @@ class _SuccessPageState extends State<SuccessPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (int i = 0; i < steps.length; i++) ...[
-                _timelineNode(
-                  steps[i].$1,
-                  steps[i].$2,
-                  done: i == 0,
-                  current: i == 1,
-                ),
+                _timelineNode(steps[i].$1, steps[i].$2, current: i == 0),
                 if (i < steps.length - 1)
                   Expanded(
                     child: Padding(

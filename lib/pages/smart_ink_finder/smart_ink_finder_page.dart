@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/tintaku_ui.dart';
+import '../../models/product_model.dart';
+import '../../services/supabase_service.dart';
 import '../detail/detail_page.dart';
 
 class SmartInkFinderPage extends StatefulWidget {
@@ -11,21 +13,20 @@ class SmartInkFinderPage extends StatefulWidget {
 }
 
 class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
-  String brand = 'Canon';
-  String printer = 'G2010';
+  final _supabaseService = SupabaseService();
+  final _printerController = TextEditingController();
+  List<Product> _products = [];
+  String brand = '';
+  String printer = '';
   bool searched = false;
   bool loading = false;
+  bool loadingProducts = true;
+  String? loadError;
   bool showTips = false;
   String resultBrand = '';
   String resultPrinter = '';
   final List<(String, String)> history = [];
   final GlobalKey _resultKey = GlobalKey();
-
-  final Map<String, List<String>> printers = const {
-    'Canon': ['G2010', 'G3010', 'G4010', 'G1010'],
-    'Epson': ['L3210', 'L3250', 'L3110', 'L3150'],
-    'HP': ['Smart Tank 515', 'Smart Tank 520', 'Ink Tank 315'],
-  };
 
   static const _brandColors = {
     'Canon': Color(0xFFD71920),
@@ -34,6 +35,22 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
   };
 
   static const _green = Color(0xFF16A34A);
+
+  List<String> get brands =>
+      _products
+          .map((product) => (product.brand ?? product.category).trim())
+          .where((value) => value.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+
+  List<Product> get recommended => _products
+      .where(
+        (product) =>
+            (product.brand ?? product.category).trim().toLowerCase() ==
+            resultBrand.toLowerCase(),
+      )
+      .toList();
 
   static List<BoxShadow> get _shadow => [
     BoxShadow(
@@ -48,59 +65,49 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
     ),
   ];
 
-  List<Map<String, String>> get recommended {
-    final b = searched ? resultBrand : brand;
-    if (b == 'Canon') {
-      return [
-        {
-          'name': 'Canon GI-790 Black',
-          'price': 'Rp 160.000',
-          'image': 'assets/img/canon_hitam.png.jpeg',
-          'desc': 'Tinta Canon GI-790 untuk printer seri G yang kompatibel.',
-        },
-        {
-          'name': 'Canon GI-790 Color',
-          'price': 'Rp 160.000',
-          'image': 'assets/img/canon_magenta.png.jpeg',
-          'desc':
-              'Tinta warna Canon GI-790 untuk printer seri G yang kompatibel.',
-        },
-      ];
-    }
-    if (b == 'Epson') {
-      return [
-        {
-          'name': 'Epson 003 Black',
-          'price': 'Rp 200.000',
-          'image': 'assets/img/epson_hitam.png.jpeg',
-          'desc':
-              'Tinta Epson 003 untuk printer EcoTank seri L yang kompatibel.',
-        },
-        {
-          'name': 'Epson 003 Cyan',
-          'price': 'Rp 200.000',
-          'image': 'assets/img/epson_cyan.png.jpeg',
-          'desc':
-              'Tinta Epson 003 warna cyan untuk printer EcoTank seri L yang kompatibel.',
-        },
-      ];
-    }
-    return [
-      {
-        'name': 'HP GT53 Black',
-        'price': 'Rp 220.000',
-        'image': 'assets/img/hp_hitam.png.jpeg',
-        'desc': 'Tinta HP GT53 untuk perangkat Smart Tank yang kompatibel.',
-      },
-      {
-        'name': 'HP GT52 Yellow',
-        'price': 'Rp 220.000',
-        'image': 'assets/img/hp_yellow.png.jpeg',
-        'desc':
-            'Tinta HP GT52 warna yellow untuk perangkat Smart Tank yang kompatibel.',
-      },
-    ];
+  BoxDecoration _surfaceDecoration({double radius = 20}) => BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: TintaColors.line),
+    boxShadow: _shadow,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProducts();
   }
+
+  @override
+  void dispose() {
+    _printerController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProducts() async {
+    try {
+      final products = await _supabaseService.getAllProducts();
+      if (!mounted) return;
+      setState(() {
+        _products = products;
+        brand = brands.isEmpty ? '' : brands.first;
+        loadingProducts = false;
+        loadError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        loadingProducts = false;
+        loadError = error.toString();
+      });
+    }
+  }
+
+  Color _brandColor(String value) =>
+      _brandColors[value] ??
+      _brandColors.values.elementAt(
+        value.codeUnits.fold<int>(0, (a, b) => a + b) % _brandColors.length,
+      );
 
   Color _inkColor(String name) {
     final n = name.toLowerCase();
@@ -112,17 +119,17 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
   }
 
   Future<void> _search({String? b, String? p}) async {
-    if (loading) return;
+    if (loading || loadingProducts || loadError != null) return;
     HapticFeedback.mediumImpact();
     setState(() {
       if (b != null) {
         brand = b;
-        printer = p ?? printers[b]!.first;
+        printer = p ?? '';
+        _printerController.text = printer;
       }
       loading = true;
       searched = false;
     });
-    await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
     setState(() {
       loading = false;
@@ -150,13 +157,32 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
   Widget build(BuildContext context) => TintaPage(
     title: 'Smart Ink Finder',
     subtitle: 'Cari tinta sesuai printer kamu',
+    leading: IconButton(
+      tooltip: 'Kembali ke Beranda',
+      onPressed: () => Navigator.pop(context),
+      icon: const Icon(Icons.arrow_back_rounded),
+    ),
     child: ListView(
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
       children: [
         _hero(),
         const SizedBox(height: 22),
-        _selectorCard(),
+        if (loadingProducts)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (loadError != null)
+          _loadErrorCard()
+        else if (brands.isEmpty)
+          tintaEmpty(
+            Icons.inventory_2_outlined,
+            'Produk belum tersedia',
+            'Produk dari database akan tampil setelah ditambahkan.',
+          )
+        else
+          _selectorCard(),
         if (history.isNotEmpty) ...[const SizedBox(height: 18), _historyRow()],
         const SizedBox(height: 16),
         _tipsCard(),
@@ -164,6 +190,31 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
         _infoBanner(),
         if (loading) _loadingSkeleton(),
         if (searched) _results(),
+      ],
+    ),
+  );
+
+  Widget _loadErrorCard() => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: _surfaceDecoration(),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Produk gagal dimuat dari database.',
+          style: TextStyle(fontWeight: FontWeight.w800, color: TintaColors.red),
+        ),
+        const SizedBox(height: 6),
+        SelectableText(
+          loadError!,
+          style: const TextStyle(fontSize: 11, color: TintaColors.muted),
+        ),
+        const SizedBox(height: 12),
+        TintaButton(
+          label: 'Coba Lagi',
+          icon: Icons.refresh_rounded,
+          onPressed: _loadProducts,
+        ),
       ],
     ),
   );
@@ -268,42 +319,58 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
 
   // ---------- selector ----------
   Widget _selectorCard() => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      boxShadow: _shadow,
-    ),
+    padding: const EdgeInsets.all(20),
+    decoration: _surfaceDecoration(radius: 24),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _stepLabel('1', 'Pilih Merek Printer'),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            for (final b in printers.keys) ...[
-              Expanded(child: _brandTile(b)),
-              if (b != printers.keys.last) const SizedBox(width: 10),
-            ],
-          ],
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [for (final b in brands) _brandTile(b)],
         ),
-        const SizedBox(height: 22),
-        _stepLabel('2', 'Pilih Tipe Printer'),
-        const SizedBox(height: 12),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: Wrap(
-            key: ValueKey(brand),
-            spacing: 8,
-            runSpacing: 8,
-            children: [for (final p in printers[brand]!) _printerChip(p)],
+        const SizedBox(height: 24),
+        _stepLabel('2', 'Masukkan Tipe Printer'),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _printerController,
+          onChanged: (value) => printer = value.trim(),
+          decoration: const InputDecoration(
+            hintText: 'Contoh: L3210 atau G2010',
+            hintStyle: TextStyle(
+              color: TintaColors.muted,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+            prefixIcon: Icon(
+              Icons.print_outlined,
+              color: TintaColors.blue,
+              size: 20,
+            ),
+            filled: true,
+            fillColor: Color(0xFFF8FAFE),
+            contentPadding: EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(15)),
+              borderSide: BorderSide(color: TintaColors.line),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(15)),
+              borderSide: BorderSide(color: TintaColors.line),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.all(Radius.circular(15)),
+              borderSide: BorderSide(color: TintaColors.blue, width: 1.5),
+            ),
           ),
         ),
         const SizedBox(height: 22),
         TintaButton(
           label: loading ? 'Mencari…' : 'Cari Tinta Sekarang',
           icon: Icons.search_rounded,
-          onPressed: loading ? null : () => _search(),
+          onPressed: loading || brand.isEmpty ? null : () => _search(),
         ),
       ],
     ),
@@ -333,111 +400,68 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
 
   Widget _brandTile(String b) {
     final sel = brand == b;
-    final c = _brandColors[b]!;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          brand = b;
-          printer = printers[b]!.first;
-          searched = false;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: sel ? c.withValues(alpha: .07) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: sel ? c : TintaColors.line,
-            width: sel ? 1.8 : 1,
+    final c = _brandColor(b);
+    return SizedBox(
+      width: 96,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() {
+            brand = b;
+            printer = '';
+            _printerController.clear();
+            searched = false;
+          });
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: sel ? c.withValues(alpha: .07) : Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: sel ? c : TintaColors.line,
+              width: sel ? 1.8 : 1,
+            ),
+            boxShadow: sel
+                ? [
+                    BoxShadow(
+                      color: c.withValues(alpha: .2),
+                      blurRadius: 14,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
           ),
-          boxShadow: sel
-              ? [
-                  BoxShadow(
-                    color: c.withValues(alpha: .2),
-                    blurRadius: 14,
-                    offset: const Offset(0, 6),
+          child: Column(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                child: Text(
+                  b[0],
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
                   ),
-                ]
-              : null,
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-              child: Text(
-                b[0],
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18,
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              b,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-                color: sel ? c : TintaColors.ink,
+              const SizedBox(height: 8),
+              Text(
+                b,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  color: sel ? c : TintaColors.ink,
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _printerChip(String p) {
-    final sel = printer == p;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() {
-          printer = p;
-          searched = false;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: sel ? TintaColors.blue : TintaColors.canvas,
-          borderRadius: BorderRadius.circular(30),
-          boxShadow: sel
-              ? [
-                  BoxShadow(
-                    color: TintaColors.blue.withValues(alpha: .3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.print_outlined,
-              size: 15,
-              color: sel ? Colors.white : TintaColors.muted,
-            ),
-            const SizedBox(width: 7),
-            Text(
-              p,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: sel ? Colors.white : TintaColors.ink,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -487,20 +511,12 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(30),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: .05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  border: Border.all(color: TintaColors.line),
+                  boxShadow: _shadow,
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 5,
-                      backgroundColor: _brandColors[h.$1],
-                    ),
+                    CircleAvatar(radius: 5, backgroundColor: _brandColor(h.$1)),
                     const SizedBox(width: 8),
                     Text(
                       '${h.$1} ${h.$2}',
@@ -521,11 +537,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
 
   // ---------- tips ----------
   Widget _tipsCard() => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      boxShadow: _shadow,
-    ),
+    decoration: _surfaceDecoration(),
     child: Column(
       children: [
         InkWell(
@@ -628,7 +640,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
         SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Periksa kembali kode printer dan kode tinta pada label perangkat. Rekomendasi di sini merupakan pencocokan data lokal.',
+            'Produk ditampilkan berdasarkan merek di database. Pastikan kode tinta cocok dengan printer sebelum membeli.',
             style: TextStyle(
               fontSize: 11,
               color: TintaColors.navy,
@@ -670,6 +682,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: TintaColors.line),
               boxShadow: _shadow,
             ),
             child: Row(
@@ -743,6 +756,13 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
             ),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: _green.withValues(alpha: .35)),
+            boxShadow: [
+              BoxShadow(
+                color: _green.withValues(alpha: .06),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
           child: Row(
             children: [
@@ -761,14 +781,16 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$resultBrand $resultPrinter',
+                      resultPrinter.isEmpty
+                          ? resultBrand
+                          : '$resultBrand $resultPrinter',
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 14,
                       ),
                     ),
                     Text(
-                      '${list.length} tinta kompatibel ditemukan',
+                      '${list.length} produk dari database',
                       style: const TextStyle(
                         fontSize: 11,
                         color: _green,
@@ -782,34 +804,38 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
           ),
         ),
         const SizedBox(height: 16),
-        for (int i = 0; i < list.length; i++)
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: Duration(milliseconds: 400 + i * 120),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, w) => Opacity(
-              opacity: v,
-              child: Transform.translate(
-                offset: Offset(0, 20 * (1 - v)),
-                child: w,
+        if (list.isEmpty)
+          tintaEmpty(
+            Icons.inventory_2_outlined,
+            'Produk merek ini belum tersedia',
+            'Periksa kembali katalog produk di database.',
+          )
+        else
+          for (int i = 0; i < list.length; i++)
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: Duration(milliseconds: 400 + i * 120),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, w) => Opacity(
+                opacity: v,
+                child: Transform.translate(
+                  offset: Offset(0, 20 * (1 - v)),
+                  child: w,
+                ),
               ),
+              child: _productCard(list[i]),
             ),
-            child: _productCard(list[i]),
-          ),
       ],
     );
   }
 
-  Widget _productCard(Map<String, String> p) {
-    final ink = _inkColor(p['name']!);
+  Widget _productCard(Product product) {
+    final ink = _inkColor(product.name);
+    final image = product.imageUrl ?? '';
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: _shadow,
-      ),
+      decoration: _surfaceDecoration(),
       child: Row(
         children: [
           Stack(
@@ -821,16 +847,23 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                 decoration: BoxDecoration(
                   color: TintaColors.canvas,
                   borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: TintaColors.line),
                 ),
-                child: Image.asset(
-                  p['image']!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.inventory_2_outlined,
-                    color: TintaColors.blue,
-                    size: 38,
-                  ),
-                ),
+                child: image.startsWith('http')
+                    ? Image.network(
+                        image,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.inventory_2_outlined,
+                          color: TintaColors.blue,
+                          size: 38,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.inventory_2_outlined,
+                        color: TintaColors.blue,
+                        size: 38,
+                      ),
               ),
               Positioned(
                 left: 8,
@@ -873,7 +906,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                       Icon(Icons.verified_rounded, size: 11, color: _green),
                       SizedBox(width: 4),
                       Text(
-                        'Kompatibel',
+                        'Dari database',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
@@ -885,7 +918,9 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  p['name']!,
+                  product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
@@ -893,7 +928,7 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  p['price']!,
+                  tintaRupiah(product.price.toInt()),
                   style: const TextStyle(
                     color: TintaColors.blue,
                     fontWeight: FontWeight.w900,
@@ -901,9 +936,15 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Rekomendasi data lokal',
-                  style: TextStyle(fontSize: 10, color: TintaColors.muted),
+                Text(
+                  product.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: TintaColors.muted,
+                    height: 1.35,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TintaButton(
@@ -914,10 +955,11 @@ class _SmartInkFinderPageState extends State<SmartInkFinderPage> {
                     context,
                     MaterialPageRoute(
                       builder: (_) => DetailPage(
-                        namaProduk: p['name']!,
-                        harga: p['price']!,
-                        gambar: p['image']!,
-                        deskripsi: p['desc']!,
+                        productId: product.id,
+                        namaProduk: product.name,
+                        harga: tintaRupiah(product.price.toInt()),
+                        gambar: image,
+                        deskripsi: product.description,
                       ),
                     ),
                   ),

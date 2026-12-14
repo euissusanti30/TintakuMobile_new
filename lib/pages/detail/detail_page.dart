@@ -91,18 +91,30 @@ class _DetailPageState extends State<DetailPage>
     super.dispose();
   }
 
-  // ---------- Logic (tidak diubah) ----------
+  // ---------- Logic ----------
 
   void _addCart({bool buyNow = false}) {
     final nama = widget.namaProduk;
-    final index = globalCartItems.indexWhere((e) => e['nama'] == nama);
+    final productId = widget.productId?.trim();
+    if (productId == null || productId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ID produk tidak tersedia.')),
+      );
+      return;
+    }
+
+    final index = globalCartItems.indexWhere(
+      (e) => (e['product_id'] ?? e['id'] ?? e['productId'])?.toString() == productId,
+    );
     if (index >= 0) {
+      globalCartItems[index]['product_id'] = productId;
+      globalCartItems[index].remove('id');
       globalCartItems[index]['jumlah'] =
           (globalCartItems[index]['jumlah'] as int) + _qty;
       globalCartItems[index]['dipilih'] = true;
     } else {
       globalCartItems.add({
-        'id': widget.productId,
+        'product_id': productId,
         'nama': nama,
         'gambar': widget.gambar,
         'harga': _price,
@@ -114,7 +126,11 @@ class _DetailPageState extends State<DetailPage>
     if (buyNow) {
       globalCheckoutItems = [
         Map<String, dynamic>.from(
-          globalCartItems.firstWhere((e) => e['nama'] == nama),
+          globalCartItems.firstWhere(
+            (e) =>
+                (e['product_id'] ?? e['id'] ?? e['productId'])?.toString() ==
+                productId,
+          ),
         ),
       ];
       Navigator.push(

@@ -5,7 +5,8 @@ import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/address_store.dart';
-import '../address/add_edit_address_page.dart';
+import '../../models/saved_address.dart';
+import '../../services/address_service.dart';
 import '../address/address_list_page.dart';
 import '../payment/payment_page.dart';
 import '../login/login_page.dart';
@@ -13,7 +14,10 @@ import '../keranjang/keranjang_page.dart';
 import '../../services/order_service.dart';
 
 class CheckoutPage extends StatefulWidget {
-  const CheckoutPage({super.key});
+  final AddressRepository? addressRepository;
+
+  const CheckoutPage({super.key, this.addressRepository});
+
   @override
   State<CheckoutPage> createState() => _CheckoutPageState();
 }
@@ -27,6 +31,12 @@ class _Courier {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
+  late final AddressRepository _addressRepository =
+      widget.addressRepository ?? SupabaseAddressRepository();
+  SavedAddress? _selectedAddress;
+  bool _isAddressLoading = true;
+  String? _addressError;
+
   static const _couriers = <_Courier>[
     _Courier(
       'JNE Reguler',
@@ -50,10 +60,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     ),
   ];
 
-  static const _vouchers = <String, String>{
-    'TINTAKU10': 'Potongan Rp 10.000',
-    'GRATISONGKIR': 'Gratis ongkir s/d Rp 15.000',
-  };
+  static const _vouchers = <String, String>{};
 
   String courier = 'JNE Reguler';
   String? appliedVoucher;
@@ -69,25 +76,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
   int get subtotal =>
       items.fold(0, (s, e) => s + (e['harga'] as int) * (e['jumlah'] as int));
   int get totalQty => items.fold(0, (s, e) => s + (e['jumlah'] as int));
-  int get discount {
-    switch (appliedVoucher) {
-      case 'TINTAKU10':
-        return 10000;
-      case 'GRATISONGKIR':
-        return shipping > 15000 ? 15000 : shipping;
-      default:
-        return 0;
-    }
-  }
+  int get discount => 0;
 
   int get protectionFee => _protection ? _protectionFee : 0;
   int get total => subtotal + shipping + protectionFee - discount;
 
-  Map<String, String>? get address =>
-      globalSelectedAddress >= 0 &&
-          globalSelectedAddress < globalAddresses.length
-      ? globalAddresses[globalSelectedAddress]
-      : null;
+  SavedAddress? get address => _selectedAddress;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAddresses();
+  }
 
   // ---------- styling helpers ----------
   static List<BoxShadow> get _shadow => [
@@ -113,27 +113,50 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   // ---------- actions ----------
-  Future<void> _addAddress() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(builder: (_) => const AddEditAddressPage()),
-    );
-    if (result == null || !mounted) return;
+  Future<void> _loadAddresses() async {
     setState(() {
-      globalAddresses.add(Map<String, String>.from(result['address']));
-      globalSelectedAddress = globalAddresses.length - 1;
+      _isAddressLoading = true;
+      _addressError = null;
     });
+    try {
+      final addresses = await _addressRepository.getAddresses();
+      if (!mounted) return;
+      SavedAddress? selected;
+      SavedAddress? defaultAddress;
+      for (final savedAddress in addresses) {
+        if (savedAddress.id == _selectedAddress?.id) {
+          selected = savedAddress;
+        }
+        if (savedAddress.isDefault) defaultAddress = savedAddress;
+      }
+      setState(() {
+        _selectedAddress = selected ?? defaultAddress;
+        _addressError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _addressError = error.toString());
+    } finally {
+      if (mounted) setState(() => _isAddressLoading = false);
+    }
   }
 
-  Future<void> _chooseAddress() async {
-    final index = await Navigator.push<int>(
+  Future<void> _selectAddress() async {
+    final selected = await Navigator.push<SavedAddress>(
       context,
       MaterialPageRoute(
-        builder: (_) => const AddressListPage(selectMode: true),
+        builder: (_) =>
+            AddressListPage(selectMode: true, repository: _addressRepository),
       ),
     );
-    if (index != null && mounted) setState(() => globalSelectedAddress = index);
+    if (selected != null && mounted) {
+      setState(() => _selectedAddress = selected);
+    }
   }
+
+  Future<void> _addAddress() => _selectAddress();
+
+  Future<void> _chooseAddress() => _selectAddress();
 
   void _toast(String msg, {bool ok = true}) {
     ScaffoldMessenger.of(context)
@@ -176,7 +199,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _toast('Voucher $code berhasil digunakan.');
     } else {
       HapticFeedback.heavyImpact();
-      _toast('Kode voucher tidak valid. Coba TINTAKU10.', ok: false);
+      _toast('Voucher tidak tersedia.', ok: false);
     }
   }
 
@@ -438,12 +461,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                     child: TintaButton(
                                       label: 'Masuk ke akun',
                                       icon: Icons.arrow_forward_rounded,
-                                      onPressed: () => Navigator.pushReplacement(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => const LoginPage(),
-                                        ),
-                                      ),
+                                      onPressed: () =>
+                                          Navigator.pushReplacement(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => const LoginPage(),
+                                            ),
+                                          ),
                                     ),
                                   ),
                                   const SizedBox(height: 13),
@@ -601,7 +625,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
           borderRadius: BorderRadius.circular(4),
           gradient: done
               ? LinearGradient(
-                  colors: [TintaColors.blue, TintaColors.blue.withValues(alpha: .75)],
+                  colors: [
+                    TintaColors.blue,
+                    TintaColors.blue.withValues(alpha: .75),
+                  ],
                 )
               : null,
           color: done ? null : TintaColors.line,
@@ -612,8 +639,37 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   // ---------- address ----------
   Widget _addressCard() {
-    final a = address;
-    if (a == null) {
+    if (_isAddressLoading) {
+      return _card(
+        child: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: CircularProgressIndicator(),
+          ),
+        ),
+      );
+    }
+
+    if (_addressError != null) {
+      return _card(
+        child: Column(
+          children: [
+            Text(
+              'Gagal memuat alamat: $_addressError',
+              style: const TextStyle(color: TintaColors.red, fontSize: 11),
+            ),
+            TextButton.icon(
+              onPressed: _loadAddresses,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Coba lagi'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final savedAddress = address;
+    if (savedAddress == null) {
       return InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: _addAddress,
@@ -662,6 +718,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
       );
     }
+
+    final a = savedAddress.toFormValues();
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -679,7 +737,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [TintaColors.blue, TintaColors.blue.withValues(alpha: .4)],
+                  colors: [
+                    TintaColors.blue,
+                    TintaColors.blue.withValues(alpha: .4),
+                  ],
                 ),
               ),
             ),
@@ -814,8 +875,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
           child: Image.asset(
             e['gambar'],
             fit: BoxFit.contain,
-            errorBuilder: (_, _, _) =>
-                const Icon(Icons.inventory_2_outlined),
+            errorBuilder: (_, _, _) => const Icon(Icons.inventory_2_outlined),
           ),
         ),
         const SizedBox(width: 12),
@@ -1028,7 +1088,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [_green.withValues(alpha: .12), _green.withValues(alpha: .04)],
+            colors: [
+              _green.withValues(alpha: .12),
+              _green.withValues(alpha: .04),
+            ],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: _green.withValues(alpha: .4)),
@@ -1145,64 +1208,72 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ),
           ),
           const SizedBox(height: 8),
-          for (final e in _vouchers.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _applyVoucher(e.key),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: TintaColors.blue.withValues(alpha: .3)),
-                    color: TintaColors.blue.withValues(alpha: .04),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.local_offer_rounded,
-                        size: 18,
-                        color: TintaColors.blue,
+          if (_vouchers.isEmpty)
+            const Text(
+              'Belum ada voucher tersedia.',
+              style: TextStyle(fontSize: 10.5, color: TintaColors.muted),
+            )
+          else
+            for (final e in _vouchers.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _applyVoucher(e.key),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: TintaColors.blue.withValues(alpha: .3),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              e.key,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              e.value,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: TintaColors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Text(
-                        'Pakai',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                      color: TintaColors.blue.withValues(alpha: .04),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_offer_rounded,
+                          size: 18,
                           color: TintaColors.blue,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                e.key,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                e.value,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: TintaColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Text(
+                          'Pakai',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: TintaColors.blue,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
         ],
       ),
     );
@@ -1236,7 +1307,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
       duration: const Duration(milliseconds: 220),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _protection ? TintaColors.blue.withValues(alpha: .05) : Colors.white,
+        color: _protection
+            ? TintaColors.blue.withValues(alpha: .05)
+            : Colors.white,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: _protection ? TintaColors.blue : Colors.transparent,
@@ -1301,7 +1374,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Divider(height: 1, color: TintaColors.line.withValues(alpha: .9)),
+          child: Divider(
+            height: 1,
+            color: TintaColors.line.withValues(alpha: .9),
+          ),
         ),
         _summary('Total Pembayaran', tintaRupiah(total), bold: true),
         if (discount > 0) ...[
@@ -1393,7 +1469,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   // ---------- bottom bar ----------
   Widget _bottomBar() {
-    final canPay = items.isNotEmpty && address != null;
+    final canPay =
+        items.isNotEmpty &&
+        address != null &&
+        !_isAddressLoading &&
+        _addressError == null;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1425,7 +1505,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'Tambahkan alamat pengiriman terlebih dahulu',
+                        _addressError == null
+                            ? 'Tambahkan alamat pengiriman terlebih dahulu'
+                            : 'Alamat belum berhasil dimuat',
                         style: TextStyle(
                           fontSize: 10.5,
                           color: Colors.orange.shade800,
@@ -1487,18 +1569,23 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               // Buat pesanan ke database sebelum pembayaran
                               try {
                                 final orderService = OrderService();
-                                final shippingAddressStr = address != null ? formatFullAddress(address!) : 'Alamat default';
-                                
+                                final shippingAddressStr = address != null
+                                    ? formatFullAddress(address!.toFormValues())
+                                    : 'Alamat default';
+
                                 final orderItemsData = items.map((e) {
                                   return {
-                                    'product_id': e['product_id'],
+                                    'product_id':
+                                        e['product_id'] ??
+                                        e['id'] ??
+                                        e['productId'],
                                     'product_name': e['nama'],
                                     'quantity': e['jumlah'] ?? 1,
                                     'unit_price': e['harga'] ?? 0,
                                   };
                                 }).toList();
 
-                                await orderService.createOrder(
+                                final orderId = await orderService.createOrder(
                                   totalAmount: total,
                                   shippingAddress: shippingAddressStr,
                                   paymentMethod: 'Midtrans / Transfer',
@@ -1510,18 +1597,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => PaymentPage(
+                                      orderId: orderId,
                                       orderItems: items,
                                       totalAmount: total,
                                       kurir: courier,
                                       ongkir: shipping,
                                       diskon: discount,
-                                      deliveryAddress: address,
+                                      deliveryAddress: address?.toFormValues(),
                                     ),
                                   ),
                                 );
                               } catch (e) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Gagal membuat pesanan: $e'), backgroundColor: Colors.red),
+                                  SnackBar(
+                                    content: Text('Gagal membuat pesanan: $e'),
+                                    backgroundColor: Colors.red,
+                                  ),
                                 );
                               }
                             },

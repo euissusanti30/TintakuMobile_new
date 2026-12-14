@@ -1,8 +1,12 @@
 // Halaman admin: sambutan, login, dashboard, produk, pesanan, pelanggan, dan laporan.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/tintaku_ui.dart';
+import '../providers/auth_provider.dart';
+import '../providers/customer_provider.dart';
+import '../services/auth_service.dart';
 import '../services/supabase_service.dart';
 import '../models/product_model.dart';
 import '../admin/admin_store.dart';
@@ -352,8 +356,43 @@ Widget _adminFilterChip({
 
 // ═════════════════════════ Welcome ═════════════════════════
 // Perubahan: halaman sambutan admin dan pintasan menuju login.
-class AdminWelcomePage extends StatelessWidget {
+class AdminWelcomePage extends StatefulWidget {
   const AdminWelcomePage({super.key});
+
+  @override
+  State<AdminWelcomePage> createState() => _AdminWelcomePageState();
+}
+
+class _AdminWelcomePageState extends State<AdminWelcomePage> {
+  bool _isReturningToStore = false;
+
+  Future<void> _returnToStore() async {
+    setState(() => _isReturningToStore = true);
+    try {
+      final authProvider = context.read<AuthProvider>();
+      await authProvider.logout();
+      if (!mounted) return;
+      if (authProvider.isLoggedIn) {
+        throw StateError(
+          authProvider.errorMessage ?? 'Gagal keluar dari akun admin.',
+        );
+      }
+
+      context.read<CustomerProvider>().clearCustomer();
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const CustomerShell()),
+        (_) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal keluar dari akun admin: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isReturningToStore = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -479,7 +518,7 @@ class AdminWelcomePage extends StatelessWidget {
                           ),
                           icon: const Icon(Icons.login_rounded, size: 18),
                           label: const Text(
-                            'Masuk ke Panel Admin',
+                            'Masuk Sebagai Admin',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           style: ElevatedButton.styleFrom(
@@ -494,13 +533,9 @@ class AdminWelcomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       TextButton(
-                        onPressed: () => Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const CustomerShell(),
-                          ),
-                          (_) => false,
-                        ),
+                        onPressed: _isReturningToStore
+                            ? null
+                            : _returnToStore,
                         child: const Text(
                           'Kembali ke aplikasi toko',
                           style: TextStyle(
@@ -562,40 +597,61 @@ class AdminLoginPage extends StatefulWidget {
 }
 
 class _AdminLoginPageState extends State<AdminLoginPage> {
-  final email = TextEditingController(text: 'admin@tintaku.com');
-  final password = TextEditingController(text: 'admin123');
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final _authService = AuthService();
   bool obscure = true;
   bool loading = false;
 
+  bool get _canSubmit => email.text.trim().isNotEmpty && password.text.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    email.addListener(_onCredentialsChanged);
+    password.addListener(_onCredentialsChanged);
+  }
+
   @override
   void dispose() {
+    email.removeListener(_onCredentialsChanged);
+    password.removeListener(_onCredentialsChanged);
     email.dispose();
     password.dispose();
     super.dispose();
   }
 
+  void _onCredentialsChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _login() async {
-    if (loading) return;
-    if (email.text.trim().isEmpty || password.text.isEmpty) {
-      _showAdminMessage('Masukkan email dan kata sandi admin.');
-      return;
-    }
+    if (loading || !_canSubmit) return;
 
     setState(() => loading = true);
-    await Future.delayed(const Duration(milliseconds: 350));
-    if (!mounted) return;
+    try {
+      final success = await _authService.login(
+        email.text.trim(),
+        password.text,
+      );
+      if (!success) {
+        _showAdminMessage(
+          'Email, kata sandi, atau akses admin tidak valid.',
+        );
+        return;
+      }
 
-    if (email.text.trim().toLowerCase() == 'admin@tintaku.com' &&
-        password.text == 'admin123') {
+      if (!mounted) return;
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (_) => const AdminShell()),
       );
-      return;
+    } catch (error) {
+      if (!mounted) return;
+      _showAdminMessage('Login admin gagal: $error');
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
-
-    setState(() => loading = false);
-    _showAdminMessage('Email atau kata sandi admin tidak sesuai.');
   }
 
   void _showAdminMessage(String message) {
@@ -614,7 +670,10 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final hasCredentials = _canSubmit;
+    final canSubmit = hasCredentials && !loading;
+    return Scaffold(
     backgroundColor: TintaColors.canvas,
     body: Stack(
       children: [
@@ -728,7 +787,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                         children: [
                           TintaField(
                             label: 'Email Admin',
-                            hint: 'admin@tintaku.com',
+                            hint: 'Email yang terdaftar',
                             controller: email,
                             icon: Icons.mail_outline_rounded,
                             keyboardType: TextInputType.emailAddress,
@@ -757,17 +816,26 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             height: 52,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
-                              gradient: const LinearGradient(
-                                colors: [TintaColors.navy, TintaColors.royal],
-                              ),
-                              boxShadow: _tintShadow(TintaColors.navy, .28),
+                              color: hasCredentials ? null : TintaColors.line,
+                              gradient: hasCredentials
+                                  ? const LinearGradient(
+                                      colors: [
+                                        TintaColors.navy,
+                                        TintaColors.royal,
+                                      ],
+                                    )
+                                  : null,
+                              boxShadow: hasCredentials
+                                  ? _tintShadow(TintaColors.navy, .28)
+                                  : null,
                             ),
                             child: ElevatedButton(
-                              onPressed: loading ? null : _login,
+                              onPressed: canSubmit ? _login : null,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.transparent,
                                 disabledBackgroundColor: Colors.transparent,
                                 foregroundColor: Colors.white,
+                                disabledForegroundColor: TintaColors.muted,
                                 shadowColor: Colors.transparent,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
@@ -789,42 +857,13 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                                         Icon(Icons.login_rounded, size: 18),
                                         SizedBox(width: 8),
                                         Text(
-                                          'Masuk ke Dashboard',
+                                          'Masuk',
                                           style: TextStyle(
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ],
                                     ),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: TintaColors.pale.withValues(alpha: .7),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 17,
-                                  color: TintaColors.blue,
-                                ),
-                                SizedBox(width: 9),
-                                Expanded(
-                                  child: Text(
-                                    'Akun demo lokal:  admin@tintaku.com  •  admin123',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: TintaColors.navy,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ),
                           ),
                         ],
@@ -845,6 +884,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       ],
     ),
   );
+  }
 }
 
 // ═════════════════════════ Shell ═════════════════════════
@@ -864,7 +904,9 @@ class _AdminShellState extends State<AdminShell> {
     super.initState();
     AdminStore.instance.loadProducts();
     AdminStore.instance.loadOrders();
+    AdminStore.instance.loadCustomers();
   }
+
   late final List<Widget> pages = [
     AdminDashboardPage(onNavigate: (i) => setState(() => index = i)),
     const AdminProductsPage(),
@@ -1002,6 +1044,20 @@ class _AdminShellState extends State<AdminShell> {
       ),
     );
     if (!mounted || confirmed != true) return;
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.logout();
+    if (!mounted) return;
+    if (authProvider.isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            authProvider.errorMessage ?? 'Gagal keluar dari akun admin.',
+          ),
+        ),
+      );
+      return;
+    }
+    context.read<CustomerProvider>().clearCustomer();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const AdminWelcomePage()),
@@ -1713,9 +1769,9 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus produk: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gagal menghapus produk: $e')));
       }
     }
   }
@@ -1724,7 +1780,15 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AdminStore.instance,
     builder: (context, _) {
-      final allProducts = AdminStore.instance.products;
+      final store = AdminStore.instance;
+      final allProducts = store.products;
+      final brands =
+          allProducts
+              .map((product) => product['brand']?.toString() ?? '')
+              .where((value) => value.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort();
       final lowStockCount = allProducts
           .where((product) => (product['stock'] as int) <= 5)
           .length;
@@ -1765,7 +1829,7 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
                   height: 38,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
-                    children: ['Semua', 'Canon', 'Epson', 'HP', 'Brother']
+                    children: ['Semua', ...brands]
                         .map(
                           (value) => Padding(
                             padding: const EdgeInsets.only(right: 7),
@@ -1830,11 +1894,54 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
             ),
           ),
           Expanded(
-            child: products.isEmpty
+            child: store.productsError != null
+                ? ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      _AdminCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Produk gagal dimuat dari Supabase.',
+                              style: TextStyle(
+                                color: TintaColors.red,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SelectableText(
+                              store.productsError!,
+                              style: const TextStyle(
+                                color: TintaColors.muted,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TintaButton(
+                              label: 'Coba Lagi',
+                              icon: Icons.refresh_rounded,
+                              compact: true,
+                              onPressed: store.isLoadingProducts
+                                  ? null
+                                  : store.loadProducts,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : store.isLoadingProducts
+                ? const Center(child: CircularProgressIndicator())
+                : products.isEmpty
                 ? tintaEmpty(
                     Icons.inventory_2_outlined,
-                    'Produk tidak ditemukan',
-                    'Ubah kata kunci atau filter untuk melihat produk lainnya.',
+                    allProducts.isEmpty
+                        ? 'Belum ada produk'
+                        : 'Produk tidak ditemukan',
+                    allProducts.isEmpty
+                        ? 'Produk dari database akan tampil setelah ditambahkan.'
+                        : 'Ubah kata kunci atau filter untuk melihat produk lainnya.',
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
@@ -1915,18 +2022,6 @@ class _AdminProductsPageState extends State<AdminProductsPage> {
                             ),
                             Column(
                               children: [
-                                // Switch status produk diperkecil.
-                                Transform.scale(
-                                  scale: 0.75,
-                                  child: Switch(
-                                    value: product['active'] as bool,
-                                    activeThumbColor: _teal,
-                                    onChanged: stock == 0
-                                        ? null
-                                        : (value) => AdminStore.instance
-                                              .toggleProduct(productId, value),
-                                  ),
-                                ),
                                 PopupMenuButton<String>(
                                   tooltip: 'Aksi produk',
                                   shape: RoundedRectangleBorder(
@@ -2059,15 +2154,15 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
         'product_${DateTime.now().millisecondsSinceEpoch}.jpg',
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Foto berhasil diupload')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Foto berhasil diupload')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Upload foto gagal: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Upload foto gagal: $e')));
       }
     } finally {
       if (mounted) setState(() => _isUploading = false);
@@ -2107,21 +2202,16 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
       createdAt: DateTime.now(),
     );
     try {
+      late final Product savedProduct;
       if (widget.product == null) {
-        await _supabaseService.addProduct(product);
+        savedProduct = await _supabaseService.addProduct(product);
       } else {
-        await _supabaseService.updateProduct(product.id, product);
+        savedProduct = await _supabaseService.updateProduct(
+          product.id,
+          product,
+        );
       }
-      AdminStore.instance.saveProduct({
-        'name': n,
-        'brand': brand,
-        'category': category.text.trim(),
-        'price': v,
-        'stock': s,
-        'image': _uploadedImageUrl ?? image,
-        'imageUrl': _uploadedImageUrl,
-        'active': s > 0,
-      }, id: widget.product?['id']);
+      AdminStore.instance.saveProduct(savedProduct);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -2177,8 +2267,11 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
                 child: _imageBytes != null
                     ? Image.memory(_imageBytes!, fit: BoxFit.contain)
                     : (_uploadedImageUrl != null
-                        ? Image.network(_uploadedImageUrl!, fit: BoxFit.contain)
-                        : Image.asset(image, fit: BoxFit.contain)),
+                          ? Image.network(
+                              _uploadedImageUrl!,
+                              fit: BoxFit.contain,
+                            )
+                          : Image.asset(image, fit: BoxFit.contain)),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -2282,7 +2375,8 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AdminStore.instance,
     builder: (context, _) {
-      final allOrders = AdminStore.instance.orders;
+      final store = AdminStore.instance;
+      final allOrders = store.orders;
       final orders = allOrders.where((order) {
         final matchesStatus = filter == 'Semua' || order['status'] == filter;
         final searchable =
@@ -2355,11 +2449,54 @@ class _AdminOrdersPageState extends State<AdminOrdersPage> {
             ),
           ),
           Expanded(
-            child: orders.isEmpty
+            child: store.ordersError != null
+                ? ListView(
+                    padding: const EdgeInsets.all(18),
+                    children: [
+                      _AdminCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Pesanan gagal dimuat dari Supabase.',
+                              style: TextStyle(
+                                color: TintaColors.red,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            SelectableText(
+                              store.ordersError!,
+                              style: const TextStyle(
+                                color: TintaColors.muted,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            TintaButton(
+                              label: 'Coba Lagi',
+                              icon: Icons.refresh_rounded,
+                              compact: true,
+                              onPressed: store.isLoadingOrders
+                                  ? null
+                                  : store.loadOrders,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : store.isLoadingOrders
+                ? const Center(child: CircularProgressIndicator())
+                : orders.isEmpty
                 ? tintaEmpty(
                     Icons.receipt_long_outlined,
-                    'Pesanan tidak ditemukan',
-                    'Coba status atau kata kunci pencarian yang lain.',
+                    allOrders.isEmpty
+                        ? 'Belum ada pesanan'
+                        : 'Pesanan tidak ditemukan',
+                    allOrders.isEmpty
+                        ? 'Pesanan dari database akan tampil setelah dibuat.'
+                        : 'Coba status atau kata kunci pencarian yang lain.',
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(18, 4, 18, 22),
@@ -2660,7 +2797,7 @@ class _AdminOrderDetailPageState extends State<AdminOrderDetailPage> {
                   for (final s in _flow) _statusOption(s, s == status),
                   const SizedBox(height: 4),
                   const Text(
-                    'Perubahan status disimpan selama aplikasi berjalan (mode lokal).',
+                    'Perubahan status disimpan ke database.',
                     style: TextStyle(fontSize: 10, color: TintaColors.muted),
                   ),
                 ],
@@ -2678,10 +2815,32 @@ class _AdminOrderDetailPageState extends State<AdminOrderDetailPage> {
       padding: const EdgeInsets.only(bottom: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          AdminStore.instance.updateOrderStatus(widget.order['id'], s);
-        },
+        onTap: selected
+            ? null
+            : () async {
+                HapticFeedback.selectionClick();
+                try {
+                  await AdminStore.instance.updateOrderStatus(
+                    widget.order['id'].toString(),
+                    s,
+                  );
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Status pesanan diperbarui.'),
+                      ),
+                    );
+                  }
+                } catch (error) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Gagal memperbarui status: $error'),
+                      ),
+                    );
+                  }
+                }
+              },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
@@ -2930,14 +3089,15 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AdminStore.instance,
     builder: (context, _) {
-      final allCustomers = AdminStore.instance.customers;
+      final store = AdminStore.instance;
+      final allCustomers = store.customers;
       final customers = allCustomers.where((customer) {
         final searchable =
             '${customer['name']} ${customer['email']} ${customer['phone']}'
                 .toLowerCase();
         return searchable.contains(query.trim().toLowerCase());
       }).toList();
-      final orderCount = AdminStore.instance.orders.length;
+      final orderCount = store.orders.length;
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
@@ -2971,6 +3131,40 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
               ),
             ],
           ),
+          if (store.customersError != null) ...[
+            const SizedBox(height: 14),
+            _AdminCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Data pelanggan gagal dimuat dari Supabase.',
+                    style: TextStyle(
+                      color: TintaColors.red,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SelectableText(
+                    store.customersError!,
+                    style: const TextStyle(
+                      color: TintaColors.muted,
+                      fontSize: 10.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TintaButton(
+                    label: 'Coba Lagi',
+                    icon: Icons.refresh_rounded,
+                    compact: true,
+                    onPressed: store.isLoadingCustomers
+                        ? null
+                        : store.loadCustomers,
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           _searchField(
             controller: _searchController,
@@ -2983,91 +3177,111 @@ class _AdminCustomersPageState extends State<AdminCustomersPage> {
             },
           ),
           const SizedBox(height: 12),
-          Text(
-            '${customers.length} pelanggan ditemukan',
-            style: const TextStyle(
-              color: TintaColors.muted,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (customers.isEmpty)
-            tintaEmpty(
-              Icons.person_search_rounded,
-              'Pelanggan tidak ditemukan',
-              'Periksa kembali nama atau informasi kontak yang dicari.',
+          if (store.isLoadingCustomers)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: CircularProgressIndicator()),
             )
-          else
-            ...customers.map((customer) {
-              final name = customer['name']!;
-              final orders = AdminStore.instance.orders
-                  .where((order) => order['customer'] == name)
-                  .toList();
-              final totalSpent = orders.fold<int>(
-                0,
-                (sum, order) => sum + (order['total'] as int),
-              );
-              return _AdminCard(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(14),
-                onTap: () =>
-                    _showCustomerDetails(customer, orders.length, totalSpent),
-                child: Row(
-                  children: [
-                    _avatar(name, 24),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: TintaColors.ink,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
+          else if (store.customersError == null) ...[
+            Text(
+              '${customers.length} pelanggan ditemukan',
+              style: const TextStyle(
+                color: TintaColors.muted,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (customers.isEmpty)
+              tintaEmpty(
+                Icons.person_search_rounded,
+                query.trim().isEmpty
+                    ? 'Belum ada pelanggan'
+                    : 'Pelanggan tidak ditemukan',
+                query.trim().isEmpty
+                    ? 'Pelanggan yang terdaftar akan tampil di sini.'
+                    : 'Periksa kembali nama atau informasi kontak yang dicari.',
+              )
+            else
+              ...customers.map((customer) {
+                final name = customer['name']?.isNotEmpty == true
+                    ? customer['name']!
+                    : (customer['email']?.isNotEmpty == true
+                          ? customer['email']!
+                          : 'Tanpa nama');
+                final orders = store.orders
+                    .where((order) => order['customerId'] == customer['id'])
+                    .toList();
+                final totalSpent = orders.fold<int>(
+                  0,
+                  (sum, order) =>
+                      sum + ((order['total'] as num?)?.toInt() ?? 0),
+                );
+                return _AdminCard(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  onTap: () =>
+                      _showCustomerDetails(customer, orders.length, totalSpent),
+                  child: Row(
+                    children: [
+                      _avatar(name, 24),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: TintaColors.ink,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            customer['email']!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: TintaColors.muted,
+                            const SizedBox(height: 3),
+                            Text(
+                              customer['email']?.isNotEmpty == true
+                                  ? customer['email']!
+                                  : 'Email tidak tersedia',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: TintaColors.muted,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            customer['phone']!,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: TintaColors.muted,
+                            const SizedBox(height: 2),
+                            Text(
+                              customer['phone']?.isNotEmpty == true
+                                  ? customer['phone']!
+                                  : 'Telepon tidak tersedia',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                color: TintaColors.muted,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 7),
-                          Wrap(
-                            spacing: 6,
-                            children: [
-                              _pill('${orders.length} pesanan', _violet),
-                              _pill(tintaRupiah(totalSpent), _teal),
-                            ],
-                          ),
-                        ],
+                            const SizedBox(height: 7),
+                            Wrap(
+                              spacing: 6,
+                              children: [
+                                _pill('${orders.length} pesanan', _violet),
+                                _pill(tintaRupiah(totalSpent), _teal),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: TintaColors.muted,
-                    ),
-                  ],
-                ),
-              );
-            }),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: TintaColors.muted,
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
         ],
       );
     },

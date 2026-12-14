@@ -12,9 +12,14 @@ class FavoritPage extends StatefulWidget {
 class _FavoritPageState extends State<FavoritPage> {
   // Menambahkan produk favorit ke keranjang atau menaikkan jumlahnya.
   void _addToCart(Map<String,dynamic> p){
-    final i=globalCartItems.indexWhere((e)=>e['nama']==p['nama']);
+    final productId=(p['product_id']??p['id']??p['productId'])?.toString().trim();
+    if(productId==null||productId.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ID produk tidak tersedia. Hapus lalu simpan ulang produk favorit ini.')));
+      return;
+    }
+    final i=globalCartItems.indexWhere((e)=>(e['product_id']??e['id']??e['productId'])?.toString()==productId);
     if(i>=0){globalCartItems[i]['jumlah']++;globalCartItems[i]['dipilih']=true;}
-    else{globalCartItems.add({'product_id': p['product_id'], 'nama':p['nama'],'gambar':p['gambar'],'harga':p['harga'],'jumlah':1,'dipilih':true});}
+    else{globalCartItems.add({'product_id':productId,'nama':p['nama'],'gambar':p['gambar'],'harga':p['harga'],'jumlah':1,'dipilih':true});}
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ditambahkan ke keranjang.')));
   }
   // Menampilkan daftar favorit dan aksi tambah/hapus.

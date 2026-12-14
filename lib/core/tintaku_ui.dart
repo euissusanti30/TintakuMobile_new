@@ -83,6 +83,7 @@ class TintaPage extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget child;
+  final Widget? leading;
   final List<Widget>? actions;
   final Widget? bottomNavigationBar;
   final EdgeInsetsGeometry padding;
@@ -94,6 +95,7 @@ class TintaPage extends StatelessWidget {
     required this.title,
     this.subtitle,
     required this.child,
+    this.leading,
     this.actions,
     this.bottomNavigationBar,
     this.padding = const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -111,6 +113,7 @@ class TintaPage extends StatelessWidget {
         backgroundColor: TintaColors.canvas,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        leading: leading,
         titleSpacing: 20,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

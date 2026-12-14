@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/tintaku_ui.dart';
-import '../../admin/admin_store.dart';
+
 import '../../models/order.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/customer_provider.dart';
 import '../keranjang/keranjang_page.dart';
 import '../login/login_page.dart';
 import '../success/success_page.dart';
@@ -110,6 +109,7 @@ const _methods = <_Method>[
 
 class PaymentPage extends StatefulWidget {
   final List<Map<String, dynamic>> orderItems;
+  final String orderId;
   final int totalAmount;
   final Map<String, String>? deliveryAddress;
   final String kurir;
@@ -118,6 +118,7 @@ class PaymentPage extends StatefulWidget {
   const PaymentPage({
     super.key,
     required this.orderItems,
+    required this.orderId,
     required this.totalAmount,
     this.deliveryAddress,
     this.kurir = '-',
@@ -215,11 +216,12 @@ class _PaymentPageState extends State<PaymentPage> {
       return;
     }
     final order = Order(
+      id: widget.orderId,
       orderItems: widget.orderItems
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
       totalAmount: widget.totalAmount,
-      status: 'Sudah Bayar',
+      status: 'Menunggu Pembayaran',
       metodePembayaran: selectedMethod,
       kurir: widget.kurir,
       ongkir: widget.ongkir,
@@ -228,25 +230,6 @@ class _PaymentPageState extends State<PaymentPage> {
           ? null
           : Map<String, String>.from(widget.deliveryAddress!),
     );
-    OrderRepository().addOrder(order);
-    final customerProvider = context.read<CustomerProvider>();
-    final firstItem = widget.orderItems.first;
-    AdminStore.instance.addOrder({
-      'id': order.id,
-      'date':
-          '${order.date.day.toString().padLeft(2, '0')} ${order.date.month}/${order.date.year}',
-      'customer': authProvider.isLoggedIn ? (customerProvider.customer?.nama ?? 'Pelanggan') : 'Pelanggan',
-      'product': firstItem['nama'],
-      'image': firstItem['gambar'],
-      'qty': order.totalBarang,
-      'total': order.totalAmount,
-      'status': 'Diproses',
-      'payment': selectedMethod,
-      'address': widget.deliveryAddress == null
-          ? '-'
-          : (widget.deliveryAddress!['kota'] ?? '-'),
-      'orderRef': order,
-    });
     for (final item in widget.orderItems) {
       globalCartItems.removeWhere((e) => e['nama'] == item['nama']);
     }

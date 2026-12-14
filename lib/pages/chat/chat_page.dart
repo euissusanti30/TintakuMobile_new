@@ -12,18 +12,7 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final controller = TextEditingController();
   final _scrollController = ScrollController();
-  // Menyimpan percakapan lokal selama halaman chat masih terbuka.
-  final List<Map<String, String>> messages = [
-    {
-      'from': 'store',
-      'text': 'Halo! Selamat datang di TintaKu. Ada yang bisa kami bantu?',
-    },
-    {
-      'from': 'store',
-      'text':
-          'Tanyakan kompatibilitas tinta, ketersediaan produk, atau pesanan kamu di sini.',
-    },
-  ];
+  final List<Map<String, String>> messages = [];
 
   @override
   void dispose() {
@@ -208,80 +197,91 @@ class _ChatPageState extends State<ChatPage> {
         ),
         // Daftar percakapan dengan bubble berbeda untuk admin dan pengguna.
         Expanded(
-          child: ListView.builder(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-            itemCount: messages.length,
-            itemBuilder: (context, index) {
-              final message = messages[index];
-              final mine = message['from'] == 'user';
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Row(
-                  mainAxisAlignment:
-                      mine ? MainAxisAlignment.end : MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (!mine) ...[
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: const BoxDecoration(
-                          color: TintaColors.pale,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.support_agent_rounded,
-                          color: TintaColors.blue,
-                          size: 17,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Container(
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * .74,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 11,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mine ? TintaColors.blue : Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(18),
-                            topRight: const Radius.circular(18),
-                            bottomLeft: Radius.circular(mine ? 18 : 5),
-                            bottomRight: Radius.circular(mine ? 5 : 18),
-                          ),
-                          border: mine
-                              ? null
-                              : Border.all(color: TintaColors.line),
-                          boxShadow: [
-                            BoxShadow(
-                              color: TintaColors.navy.withValues(alpha: .04),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+          child: messages.isEmpty
+              ? const Center(
+                  child: Text(
+                    'Belum ada pesan.',
+                    style: TextStyle(color: TintaColors.muted),
+                  ),
+                )
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+                    final mine = message['from'] == 'user';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: Row(
+                        mainAxisAlignment: mine
+                            ? MainAxisAlignment.end
+                            : MainAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (!mine) ...[
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: const BoxDecoration(
+                                color: TintaColors.pale,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.support_agent_rounded,
+                                color: TintaColors.blue,
+                                size: 17,
+                              ),
                             ),
+                            const SizedBox(width: 8),
                           ],
-                        ),
-                        child: Text(
-                          message['text']!,
-                          style: TextStyle(
-                            color: mine ? Colors.white : TintaColors.ink,
-                            fontSize: 12,
-                            height: 1.45,
+                          Flexible(
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * .74,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: mine ? TintaColors.blue : Colors.white,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(18),
+                                  topRight: const Radius.circular(18),
+                                  bottomLeft: Radius.circular(mine ? 18 : 5),
+                                  bottomRight: Radius.circular(mine ? 5 : 18),
+                                ),
+                                border: mine
+                                    ? null
+                                    : Border.all(color: TintaColors.line),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: TintaColors.navy.withValues(
+                                      alpha: .04,
+                                    ),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                message['text']!,
+                                style: TextStyle(
+                                  color: mine ? Colors.white : TintaColors.ink,
+                                  fontSize: 12,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (mine) const SizedBox(width: 38),
+                        ],
                       ),
-                    ),
-                    if (mine) const SizedBox(width: 38),
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
-          ),
         ),
         // Kolom penulisan pesan dan tombol kirim di bagian bawah.
         SafeArea(

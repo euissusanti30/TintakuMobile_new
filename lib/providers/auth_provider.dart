@@ -4,7 +4,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthProvider extends ChangeNotifier {
   // Instance Supabase client
-  final _supabase = Supabase.instance.client;
+  AuthProvider({SupabaseClient? supabaseClient})
+    : _supabase = supabaseClient ?? Supabase.instance.client {
+    // Check session saat app start
+    _checkSession();
+
+    // Listen untuk perubahan auth state
+    _supabase.auth.onAuthStateChange.listen((data) {
+      _user = data.session?.user;
+      notifyListeners();
+    });
+  }
+
+  final SupabaseClient _supabase;
   
   // Status login
   User? _user;
@@ -18,17 +30,6 @@ class AuthProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get userId => _user?.id;
   String? get userEmail => _user?.email;
-  
-  AuthProvider() {
-    // Check session saat app start
-    _checkSession();
-    
-    // Listen untuk perubahan auth state
-    _supabase.auth.onAuthStateChange.listen((data) {
-      _user = data.session?.user;
-      notifyListeners();
-    });
-  }
   
   /// Cek apakah ada session aktif saat app start
   Future<void> _checkSession() async {

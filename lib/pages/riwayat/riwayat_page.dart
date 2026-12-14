@@ -269,7 +269,6 @@ class _RiwayatPageState extends State<RiwayatPage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
       child: Container(
-        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -280,89 +279,176 @@ class _RiwayatPageState extends State<RiwayatPage> {
             ],
           ),
           borderRadius: BorderRadius.circular(22),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Color(0x33000000),
+              color: TintaColors.navy.withValues(alpha: .18),
               blurRadius: 20,
-              offset: Offset(0, 10),
+              offset: const Offset(0, 10),
             ),
           ],
         ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white.withAlpha(40),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.account_balance_wallet_outlined,
-                color: Colors.white,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Total Belanja',
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.white.withAlpha(200),
-                      fontWeight: FontWeight.w600,
-                    ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -25,
+                top: -45,
+                child: Container(
+                  width: 130,
+                  height: 130,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: .06),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    tintaRupiah(total.toInt()),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            _summaryStat('${all.length}', 'Pesanan'),
-            const SizedBox(width: 10),
-            _summaryStat('$active', 'Aktif'),
-          ],
+              Positioned(
+                right: 68,
+                bottom: -62,
+                child: Container(
+                  width: 112,
+                  height: 112,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withValues(alpha: .045),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .15),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: .16),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_rounded,
+                            color: Colors.white,
+                            size: 21,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'RINGKASAN PEMBELIAN',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  letterSpacing: 1.1,
+                                  color: Colors.white.withValues(alpha: .78),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                'Aktivitas belanjamu',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.auto_graph_rounded,
+                          color: Colors.white.withValues(alpha: .7),
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 17),
+                    Text(
+                      'Total belanja tercatat',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white.withValues(alpha: .78),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        tintaRupiah(total.toInt()),
+                        style: const TextStyle(
+                          fontSize: 24,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.4,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .12),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _summaryStat('${all.length}', 'Pesanan'),
+                          ),
+                          Container(
+                            width: 1,
+                            height: 26,
+                            color: Colors.white.withValues(alpha: .24),
+                          ),
+                          Expanded(child: _summaryStat('$active', 'Aktif')),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _summaryStat(String value, String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white.withAlpha(36),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-            fontSize: 15,
-          ),
+  Widget _summaryStat(String value, String label) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        value,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w900,
+          fontSize: 15,
         ),
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.white.withAlpha(200),
-            fontSize: 9,
-            fontWeight: FontWeight.w600,
-          ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: .78),
+          fontSize: 9,
+          fontWeight: FontWeight.w600,
         ),
-      ],
-    ),
+      ),
+    ],
   );
 
   Widget _buildSearchRow() => Padding(
@@ -371,25 +457,30 @@ class _RiwayatPageState extends State<RiwayatPage> {
       children: [
         Expanded(
           child: Container(
-            height: 46,
+            height: 48,
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: TintaColors.line),
               boxShadow: _softShadow,
             ),
             child: TextField(
               controller: _searchCtrl,
               onChanged: (v) => setState(() => query = v),
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(
+                fontSize: 12,
+                color: TintaColors.ink,
+                fontWeight: FontWeight.w500,
+              ),
               decoration: InputDecoration(
                 hintText: 'Cari ID pesanan atau nama produk',
                 hintStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   color: TintaColors.muted,
                 ),
                 prefixIcon: const Icon(
                   Icons.search_rounded,
-                  color: TintaColors.muted,
+                  color: TintaColors.blue,
                   size: 20,
                 ),
                 suffixIcon: query.isEmpty
@@ -415,29 +506,29 @@ class _RiwayatPageState extends State<RiwayatPage> {
         Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          elevation: 0,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: _openSortSheet,
             child: Container(
-              width: 46,
-              height: 46,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: TintaColors.line),
                 boxShadow: _softShadow,
               ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   const Icon(
-                    Icons.swap_vert_rounded,
+                    Icons.tune_rounded,
                     color: TintaColors.ink,
-                    size: 22,
+                    size: 21,
                   ),
                   if (sort != _Sort.terbaru)
                     Positioned(
-                      top: 10,
-                      right: 10,
+                      top: 9,
+                      right: 9,
                       child: Container(
                         width: 8,
                         height: 8,
@@ -588,6 +679,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: TintaColors.line),
         boxShadow: _softShadow,
       ),
       child: Material(
@@ -608,8 +700,13 @@ class _RiwayatPageState extends State<RiwayatPage> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: TintaColors.blue.withAlpha(25),
-                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          colors: [
+                            TintaColors.blue.withValues(alpha: .13),
+                            TintaColors.royal.withValues(alpha: .07),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(13),
                       ),
                       child: const Icon(
                         Icons.receipt_long_outlined,
@@ -661,8 +758,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: TintaColors.canvas,
+                    color: const Color(0xFFF7FAFF),
                     borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: TintaColors.blue.withValues(alpha: .06),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -673,13 +773,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(14),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x0F000000),
-                              blurRadius: 8,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
+                          border: Border.all(color: TintaColors.line),
                         ),
                         child: Image.asset(
                           firstImage,
@@ -762,13 +856,9 @@ class _RiwayatPageState extends State<RiwayatPage> {
                       decoration: BoxDecoration(
                         color: TintaColors.blue,
                         borderRadius: BorderRadius.circular(30),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x332563EB),
-                            blurRadius: 10,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .12),
+                        ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -801,9 +891,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
   }
 
   Widget _statusBadge(String status, _StatusStyle s) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    constraints: const BoxConstraints(maxWidth: 118),
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
       color: s.bg,
+      border: Border.all(color: s.fg.withValues(alpha: .1)),
       borderRadius: BorderRadius.circular(30),
     ),
     child: Row(
@@ -813,6 +905,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
         const SizedBox(width: 4),
         Text(
           status,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w800,
