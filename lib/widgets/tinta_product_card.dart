@@ -21,10 +21,39 @@ class TintaProductCard extends StatelessWidget {
     required this.onTap,
   });
 
-  int get _numericPrice => int.tryParse(price.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  int get _numericPrice =>
+      int.tryParse(price.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+  Widget _productImage() {
+    final uri = Uri.tryParse(image);
+    final isNetworkImage = uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https');
+    const fallback = Center(
+      child: Icon(
+        Icons.inventory_2_outlined,
+        color: TintaColors.blue,
+        size: 42,
+      ),
+    );
+
+    if (isNetworkImage) {
+      return Image.network(
+        image,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
+    if (image.trim().isEmpty) return fallback;
+
+    return Image.asset(
+      image,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
 
   @override
-  // Tata letak kartu: merek/favorit, gambar, informasi harga, dan detail.
   Widget build(BuildContext context) => Material(
     color: Colors.white,
     borderRadius: BorderRadius.circular(21),
@@ -50,9 +79,22 @@ class TintaProductCard extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  decoration: BoxDecoration(color: TintaColors.pale, borderRadius: BorderRadius.circular(20)),
-                  child: Text(brand, style: const TextStyle(color: TintaColors.blue, fontSize: 10, fontWeight: FontWeight.w800)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: TintaColors.pale,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    brand,
+                    style: const TextStyle(
+                      color: TintaColors.blue,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
                 const Spacer(),
                 FavoriteButton(
@@ -75,11 +117,7 @@ class TintaProductCard extends StatelessWidget {
                   border: Border.all(color: const Color(0xFFF0F4FA)),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: Image.asset(
-                  image,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Center(child: Icon(Icons.inventory_2_outlined, color: TintaColors.blue, size: 42)),
-                ),
+                child: _productImage(),
               ),
             ),
             const SizedBox(height: 8),
@@ -87,10 +125,23 @@ class TintaProductCard extends StatelessWidget {
               name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: TintaColors.ink, fontSize: 11, height: 1.25, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                color: TintaColors.ink,
+                fontSize: 11,
+                height: 1.25,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 5),
-            Text(price, maxLines: 1, style: const TextStyle(color: TintaColors.blue, fontSize: 13, fontWeight: FontWeight.w900)),
+            Text(
+              price,
+              maxLines: 1,
+              style: const TextStyle(
+                color: TintaColors.blue,
+                fontSize: 13,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
@@ -102,8 +153,13 @@ class TintaProductCard extends StatelessWidget {
                   foregroundColor: Colors.white,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 child: const Text('Lihat Detail'),
               ),

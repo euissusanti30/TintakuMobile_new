@@ -2179,6 +2179,12 @@ class _AdminProductFormPageState extends State<AdminProductFormPage> {
   }
 
   Future<void> save() async {
+    if (_imageBytes != null && _uploadedImageUrl == null) {
+      await _uploadProductImage();
+      if (_uploadedImageUrl == null) return;
+    }
+
+    if (!mounted) return;
     final n = name.text.trim(),
         v = int.tryParse(price.text.trim()),
         s = int.tryParse(stock.text.trim());
