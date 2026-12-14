@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/tintaku_ui.dart';
 
 import '../../models/order.dart';
@@ -205,8 +207,7 @@ class _PaymentPageState extends State<PaymentPage> {
   );
 
   // ---------- LOGIC (tidak diubah) ----------
-  void _pay() {
-    if (selectedMethod.isEmpty) return;
+  Future<void> _pay() async {
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isLoggedIn) {
       Navigator.pushReplacement(
@@ -215,6 +216,44 @@ class _PaymentPageState extends State<PaymentPage> {
       );
       return;
     }
+    final supabase = Supabase.instance.client;
+    try {
+      await supabase.from('orders').update({
+        'payment_method': 'Midtrans',
+        'payment_status': 'pending',
+        'order_status': 'processing',
+      }).eq('id', widget.orderId);
+
+      final functionResponse = await supabase.functions.invoke(
+        'create-midtrans-transaction',
+        body: {'order_id': widget.orderId},
+      );
+      final responseData = functionResponse.data;
+      if (functionResponse.status < 200 || functionResponse.status >= 300) {
+        final error = responseData is Map ? responseData['error'] : null;
+        throw Exception(error ?? 'Edge Function gagal');
+      }
+      final midtransUrl = responseData is Map
+          ? responseData['payment_url']?.toString()
+          : null;
+      if (midtransUrl == null || midtransUrl.isEmpty) {
+        throw Exception('URL pembayaran Midtrans kosong');
+      }
+      final uri = Uri.tryParse(midtransUrl);
+      if (uri == null || !await canLaunchUrl(uri)) {
+        throw Exception('URL pembayaran tidak dapat dibuka');
+      }
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memulai pembayaran: $e')),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
     final order = Order(
       id: widget.orderId,
       orderItems: widget.orderItems
@@ -222,7 +261,7 @@ class _PaymentPageState extends State<PaymentPage> {
           .toList(),
       totalAmount: widget.totalAmount,
       status: 'Menunggu Pembayaran',
-      metodePembayaran: selectedMethod,
+      metodePembayaran: 'Midtrans',
       kurir: widget.kurir,
       ongkir: widget.ongkir,
       diskon: widget.diskon,
@@ -242,9 +281,9 @@ class _PaymentPageState extends State<PaymentPage> {
 
   // ---------- konfirmasi sebelum bayar ----------
   void _confirmPay() {
-    final m = _selected;
-    if (m == null) return;
     HapticFeedback.mediumImpact();
+    _pay();
+    /*
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -268,7 +307,7 @@ class _PaymentPageState extends State<PaymentPage> {
                 ),
               ),
               const SizedBox(height: 22),
-              _MethodLogo(m, size: 68),
+              const Icon(Icons.payment_rounded, size: 68, color: TintaColors.blue),
               const SizedBox(height: 14),
               const Text(
                 'Konfirmasi Pembayaran',
@@ -336,28 +375,23 @@ class _PaymentPageState extends State<PaymentPage> {
         ),
       ),
     );
+    */
   }
 
   // ---------- build ----------
   @override
   Widget build(BuildContext context) {
-    final groups = _filter == 'Semua'
-        ? const ['E-Wallet', 'Transfer Bank', 'Lainnya']
-        : [_filter];
     final sections = <Widget>[
       _header(),
       _stepper(),
       if (widget.deliveryAddress != null) _deliveryCard(),
       _orderSummary(),
-      _filterBar(),
-      for (final g in groups) _group(g),
-      _methodDetail(),
       _securityNote(),
     ];
 
     return TintaPage(
       title: 'Pembayaran',
-      subtitle: 'Pilih metode pembayaran yang tersedia',
+      subtitle: 'Pembayaran aman melalui Midtrans',
       bottomNavigationBar: _bottomBar(),
       child: ListView.builder(
         physics: const BouncingScrollPhysics(),
@@ -915,6 +949,8 @@ class _PaymentPageState extends State<PaymentPage> {
   );
 
   // ---------- filter grup ----------
+  // Legacy UI kept for compatibility with older payment layouts.
+  // ignore: unused_element
   Widget _filterBar() => Padding(
     padding: const EdgeInsets.only(top: 22),
     child: SizedBox(
@@ -970,6 +1006,7 @@ class _PaymentPageState extends State<PaymentPage> {
   );
 
   // ---------- grup metode ----------
+  // ignore: unused_element
   Widget _group(String group) {
     final list = _methods.where((m) => m.group == group).toList();
     final icon = group == 'E-Wallet'
@@ -1116,6 +1153,7 @@ class _PaymentPageState extends State<PaymentPage> {
       : 'Pembayaran langsung';
 
   // ---------- panduan metode terpilih ----------
+  // ignore: unused_element
   Widget _methodDetail() {
     final m = _selected;
     if (m == null) return const SizedBox.shrink();
@@ -1221,7 +1259,7 @@ class _PaymentPageState extends State<PaymentPage> {
           SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Pastikan nominal pembayaran sesuai dengan total tagihan. Mode pembayaran ini merupakan simulasi lokal dan tidak memproses transaksi sungguhan.',
+              'Pembayaran diproses aman melalui Midtrans. Pilih metode pembayaran setelah halaman Midtrans terbuka.',
               style: TextStyle(
                 fontSize: 11,
                 color: TintaColors.navy,
@@ -1236,8 +1274,7 @@ class _PaymentPageState extends State<PaymentPage> {
 
   // ---------- bottom bar ----------
   Widget _bottomBar() {
-    final m = _selected;
-    final can = m != null && !_expired;
+    final can = !_expired;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1257,28 +1294,6 @@ class _PaymentPageState extends State<PaymentPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (m == null && !_expired)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_outline_rounded,
-                        size: 14,
-                        color: Colors.orange.shade800,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Pilih metode pembayaran terlebih dahulu',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          color: Colors.orange.shade800,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               Row(
                 children: [
                   Expanded(
@@ -1302,15 +1317,15 @@ class _PaymentPageState extends State<PaymentPage> {
                             fontSize: 19,
                           ),
                         ),
-                        if (m != null) ...[
+                        if (true) ...[
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              _MethodLogo(m, size: 18),
+                              const Icon(Icons.payment_rounded, size: 18, color: TintaColors.blue),
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'via ${m.id}',
+                                  'via Midtrans',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
@@ -1329,7 +1344,7 @@ class _PaymentPageState extends State<PaymentPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TintaButton(
-                      label: 'Bayar Sekarang',
+                      label: 'Bayar dengan Midtrans',
                       icon: Icons.verified_rounded,
                       onPressed: can ? _confirmPay : null,
                     ),

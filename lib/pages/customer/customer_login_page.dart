@@ -116,9 +116,8 @@ class _CustomerLoginPageState extends State<CustomerLoginPage> {
 
       // Tampilkan pesan sukses dan cek role
       if (!mounted) return;
-      // ignore: use_build_context_synchronously
       ScaffoldMessenger.of(
-        navCtx,
+        context,
       ).showSnackBar(const SnackBar(content: Text("Login berhasil!")));
 
       if (!mounted) return;
